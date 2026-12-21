@@ -1,0 +1,19 @@
+[
+  { "what": "予算",
+    "source": { "file": "js/sim.js", "find": "budget: (\\d+)" },
+    "copies": [ { "file": "js/i18n.js", "find": "予算(\\d+)" }, { "file": "js/i18n.js", "find": "예산 (\\d+)" }, { "file": "index.html", "find": "予算(\\d+)" } ],
+    "auto": ["編集画面の残り予算・結果の使用予算: TRACK.budget から出す"],
+    "look": ["og.png の文字（予算100）: og.mjs を回し直す", "英語の説明文の budget of 100"] },
+  { "what": "初速",
+    "source": { "file": "js/sim.js", "find": "v0: (\\d+) / 3.6" },
+    "copies": [ { "file": "js/i18n.js", "find": "(\\d+)km" }, { "file": "index.html", "find": "(\\d+)km" } ],
+    "look": ["main.js の eV0 表示（150km/h）", "結果の初速 150 km/h"] },
+  { "what": "停止限界",
+    "source": { "file": "js/sim.js", "find": "end: (\\d+)," },
+    "copies": [ { "file": "js/i18n.js", "find": "(\\d{3})m[^a-z]" } ],
+    "look": ["main.js の eLim 表示（300m）"] },
+  { "what": "読み込みの版（?v=）",
+    "source": { "file": "index.html", "find": "main\\.js\\?v=(\\d+)" },
+    "copies": [ { "file": "index.html", "find": "style\\.css\\?v=(\\d+)" } ],
+    "look": ["js 同士の import には版を付けていない。js を直したら main.js?v を上げる"] }
+]

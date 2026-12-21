@@ -1,0 +1,28 @@
+- snd/horn1.mp3: File:The horn of a Bluebird railcar.ogg / NIRVAAN222222 / CC0
+- snd/horn2.mp3: File:Redhen railcar Horn.ogg / Hudsons Trainspotting youtube / CC BY 4.0
+- snd/run.mp3: File:Dubai Metro Burj Khalifa.ogg / recorded by A.Savin / Public domain
+- snd/rumble.mp3: 100 CC0 SFX #2 / rubberduck / CC0
+- snd/crash1.mp3: File:Crash hit (Gravity Sound).wav / Gravity Sound / CC BY 4.0
+- snd/crash2.mp3: File:Crash hit 2 (Gravity Sound).wav / Gravity Sound / CC BY 4.0
+- snd/rock1.mp3: 75 CC0 breaking / falling / hit sfx / rubberduck / CC0
+- snd/rock2.mp3: 75 CC0 breaking / falling / hit sfx / rubberduck / CC0
+- snd/metal1.mp3: 75 CC0 breaking / falling / hit sfx / rubberduck / CC0
+- snd/metal2.mp3: 75 CC0 breaking / falling / hit sfx / rubberduck / CC0
+- snd/spring1.mp3: 100 CC0 SFX / rubberduck / CC0
+- snd/spring2.mp3: 100 CC0 SFX / rubberduck / CC0
+- snd/cloth1.mp3: 50 RPG sound effects / Kenney / CC0
+- snd/cloth2.mp3: 50 RPG sound effects / Kenney / CC0
+- snd/whoosh.mp3: Air whoosh / pyranostudios / CC0
+- snd/wind.mp3: Wind / IgnasD / CC0
+- snd/grunt1.mp3: Little Grunts / crueltyinc / CC0
+- snd/grunt2.mp3: Little Grunts / crueltyinc / CC0
+- snd/grunt3.mp3: Little Grunts / crueltyinc / CC0
+- snd/ooh.mp3: File:WWS FootballAustriavs.Sweden.ogg（切り出し） / Work With Sounds / Torsten Nilsson / CC BY 4.0
+- snd/win.mp3: 85 Short music jingles / Kenney / CC0
+- snd/lose.mp3: 85 Short music jingles / Kenney / CC0
+- snd/ok.mp3: Interface Sounds / Kenney / CC0
+- snd/select.mp3: Interface Sounds / Kenney / CC0
+- snd/err.mp3: Interface Sounds / Kenney / CC0
+- snd/drop.mp3: Interface Sounds / Kenney / CC0
+- snd/pop.mp3: 3 Pop Sounds / wubitog / CC0
+- snd/splash.mp3: 100 CC0 SFX / rubberduck / CC0
