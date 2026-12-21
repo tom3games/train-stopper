@@ -103,3 +103,16 @@ button{font:inherit;color:inherit;border:0;background:none;cursor:pointer}
 .sheetIn .row2{display:flex;gap:8px;margin-top:10px}.sheetIn .row2 button{flex:1;height:48px;border-radius:6px;font-weight:900;border:2px solid #111}
 .toast{position:fixed;left:50%;top:40%;transform:translateX(-50%);background:rgba(10,15,20,.86);color:#fff;padding:10px 16px;border-radius:6px;font-weight:800;z-index:40;pointer-events:none}
 .credit{font-size:9.5px;line-height:1.3;color:rgba(255,255,255,.75);text-align:center;max-width:420px;flex:none;pointer-events:none}
+/* 背の低い画面（Safari のバーあり・X の中）: 結果の下に広告が入る分だけ報告書を詰める。項目は2列に */
+@media (max-height:720px){
+  #vResult{padding-top:calc(env(safe-area-inset-top) + 10px);gap:4px}#vResult .topR{display:none}
+  #vResult .link{padding:2px 8px;font-size:12px;min-height:0}
+  .paper{padding:8px 10px 6px}.paper h3{margin-bottom:3px}
+  .stamp{font-size:16px;top:18px;padding:1px 7px;border-width:3px}
+  .hero b{font-size:30px}.hero span{font-size:13px}
+  .whyL{font-size:11.5px;margin-bottom:3px}
+  .rows{grid-template-columns:auto 1fr auto 1fr;column-gap:8px;row-gap:0;font-size:11px;line-height:1.32}
+  .hintL{margin-top:4px;padding:3px 6px;font-size:11px}
+  .scoreL{margin-top:4px;padding-top:2px}.scoreL b{font-size:18px}
+  .eBtns .big{min-height:44px;font-size:15px}.eBtns .sq{width:44px;height:44px}
+}
