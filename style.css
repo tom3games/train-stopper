@@ -30,7 +30,7 @@ button{font:inherit;color:inherit;border:0;background:none;cursor:pointer}
 .round{width:60px;height:60px;border-radius:50%;background:rgba(255,255,255,.92);font-weight:900;font-size:24px;border:2px solid #111}
 /* 遊び方 */
 #vHow{display:flex;flex-direction:column;justify-content:flex-start;align-items:center;padding:calc(env(safe-area-inset-top) + 18px) 16px calc(var(--bot) + 10px);background:rgba(18,28,40,.55);gap:12px}
-.howCard{width:100%;max-width:420px;height:min(62svh,520px);display:flex;flex-direction:column;background:var(--paper);border-radius:6px;padding:16px 18px 18px;box-shadow:0 10px 30px rgba(0,0,0,.35);border-top:8px solid var(--hz);position:relative}
+.howCard{width:100%;max-width:420px;height:min(62svh,520px,calc(var(--vh,100svh) - 230px - env(safe-area-inset-top) - var(--inapp-bot,0px)));display:flex;flex-direction:column;background:var(--paper);border-radius:6px;padding:16px 18px 18px;box-shadow:0 10px 30px rgba(0,0,0,.35);border-top:8px solid var(--hz);position:relative}
 .howNo{position:absolute;top:10px;right:14px;font-weight:800;color:#6b6b6b;font-size:13px}
 .howPic{width:100%;height:auto;max-height:22svh;display:block;margin:4px 0 8px}
 .howCard h2{font-size:19px;line-height:1.35;margin-bottom:6px}
