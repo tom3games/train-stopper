@@ -28,3 +28,5 @@
 - snd/splash.mp3: 100 CC0 SFX / rubberduck / CC0
 - models/man_staff.glb: MakeHuman / MPFB（CC0）で作成した人物
 - vendor/addons（GLTFLoader・SkeletonUtils・BufferGeometryUtils）: three.js（MIT）
+- snd/thwack1.mp3: Thwack Sounds / AntumDeluge / CC0
+- snd/thwack2.mp3: Thwack Sounds / AntumDeluge / CC0

@@ -5,17 +5,17 @@
 <script id="ghMove">if(location.hostname==='tom3games.github.io'){location.replace('https://tom3games.com/play/train-stopper/'+location.search+location.hash)}</script>
 <link rel="canonical" href="https://tom3games.com/play/train-stopper/">
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
-<title>TRAIN STOPPER ― 暴走列車を止めろ 物理実験ゲーム</title>
-<meta name="description" content="予算100で道具を買い、おっさんを雇い、線路に並べて時速150kmの暴走列車を止める3D物理実験ゲーム。マットレス・バネ・パラシュート・おっさん100人、何mで止められる？">
+<title>TRAIN STOPPER ― 暴走列車を止めろ おっさん打ち返しゲーム</title>
+<meta name="description" content="時速80kmの暴走列車を押して止めるおっさん6人。力尽きて吹っ飛んできたら巨大マットレスで受けて列車へ打ち返す。300mの赤い線までに止められるか。スマホで遊べる3Dバカゲー。">
 <meta property="og:type" content="website">
 <meta property="og:title" content="TRAIN STOPPER ― 暴走列車を止めろ">
-<meta property="og:description" content="予算100で道具とおっさんを並べて、時速150kmの暴走列車を何mで止められるか試す物理実験ゲーム。">
-<meta property="og:image" content="https://tom3games.com/play/train-stopper/og.png?v=2">
+<meta property="og:description" content="吹っ飛んだおっさんを巨大マットレスで打ち返して、暴走列車にもう一度ぶつけて止める。">
+<meta property="og:image" content="https://tom3games.com/play/train-stopper/og.png?v=3">
 <meta property="og:url" content="https://tom3games.com/play/train-stopper/">
 <meta name="twitter:card" content="summary_large_image">
 <meta name="twitter:title" content="TRAIN STOPPER ― 暴走列車を止めろ">
-<meta name="twitter:description" content="予算100で道具とおっさんを並べて、時速150kmの暴走列車を止める物理実験ゲーム。">
-<meta name="twitter:image" content="https://tom3games.com/play/train-stopper/og.png?v=2">
+<meta name="twitter:description" content="吹っ飛んだおっさんを巨大マットレスで打ち返して、暴走列車にもう一度ぶつけて止める。">
+<meta name="twitter:image" content="https://tom3games.com/play/train-stopper/og.png?v=3">
 <meta name="theme-color" content="#1b2a3a">
 <style>
 [hidden]{display:none!important}
@@ -24,7 +24,7 @@ body{-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
 button,canvas{touch-action:manipulation}
 #boot-err{position:fixed;inset:auto 8px 8px 8px;z-index:99;background:#fff;color:#b00;font:12px/1.4 monospace;white-space:pre-wrap;padding:10px;border-radius:8px}
 </style>
-<link rel="stylesheet" href="style.css?v=8">
+<link rel="stylesheet" href="style.css?v=9">
 <script type="importmap">{"imports":{"three":"./vendor/three.module.min.js","three/addons/":"./vendor/addons/"}}</script>
 </head>
 <body>
@@ -43,7 +43,7 @@ button,canvas{touch-action:manipulation}
     <h1 id="tTitle">暴走列車を止めろ</h1>
     <p id="tTag"></p>
   </div>
-  <div class="tBtns"><button class="big" id="bStart">実験をはじめる</button><button class="round" id="bHelp" aria-label="?">?</button></div>
+  <div class="tBtns"><button class="big" id="bStart">はじめる</button><button class="round" id="bHelp" aria-label="?">?</button></div>
 </main>
 
 <section id="vHow" class="full view" hidden>
@@ -58,44 +58,25 @@ button,canvas{touch-action:manipulation}
   <p class="credit">Sounds: Hudsons Trainspotting, Gravity Sound, Work With Sounds / Torsten Nilsson (CC BY 4.0, Wikimedia Commons) / 人物: MakeHuman (CC0)</p>
 </section>
 
-<section id="vEdit" class="full view" hidden>
-  <div class="eTop">
-    <div class="budget"><b id="eBud">100</b><span>/100</span><small id="eBudL">予算</small><i class="bBar"><i id="eBudBar"></i></i></div>
-    <div class="eInfo"><span id="eV0">150km/h</span><span id="eLim">300m</span><span id="eCnt">0個</span></div>
-  </div>
-  <div class="ePanel">
-    <div class="eMsg" id="eMsg"></div>
-    <div class="cats" id="cats"></div>
-    <div class="tray" id="tray"></div>
-    <div class="eTools">
-      <button class="tool" id="tUndo"></button><button class="tool" id="tRedo"></button><button class="tool" id="tRot"></button><button class="tool" id="tDup"></button><button class="tool" id="tDel"></button><button class="tool" id="tClear"></button><button class="tool" id="tSlots"></button>
-      <button class="run" id="bRun">実験開始</button>
+<section id="vRun" class="full view" hidden>
+  <div class="hud">
+    <div class="rSpd"><b id="rSpd">80</b><small>km/h</small></div>
+    <div class="hudR">
+      <div class="track" aria-hidden="true"><i id="rPos"></i><b></b></div>
+      <div class="crew" id="rCrew" aria-hidden="true"></div>
     </div>
   </div>
-</section>
-
-<section id="vRun" class="full view" hidden>
-  <div class="rTop">
-    <div class="rSpd"><b id="rSpd">150</b><small>km/h</small></div>
-    <div class="rStats"><div><small id="rRemL">残り</small><b id="rRem">300m</b></div><div><small id="rDmgL">損傷</small><b id="rDmg">0%</b></div><div><small id="rGL">減速</small><b id="rG">0.0G</b></div><div><small id="rTL">経過</small><b id="rT">0.0s</b></div></div>
-  </div>
-  <div class="rCtl">
-    <button class="tool" id="cPause" aria-label="pause"></button><button class="tool txt" id="cSpeed">x1</button><button class="tool txt" id="cCam">追う</button><button class="tool txt" id="cStop">中止</button>
-  </div>
+  <div id="finger" class="finger" hidden aria-hidden="true"><svg viewBox="0 0 64 64"><circle cx="32" cy="32" r="22" fill="rgba(255,255,255,.28)" stroke="#fff" stroke-width="3"/><circle cx="32" cy="32" r="9" fill="#fff"/></svg><svg class="arr" viewBox="0 0 200 24"><path d="M8 12h184M8 12l12-8M8 12l12 8M192 12l-12-8M192 12l-12 8" stroke="#fff" stroke-width="4" fill="none" stroke-linecap="round" stroke-linejoin="round"/></svg></div>
 </section>
 
 <section id="vResult" class="full view" hidden>
   <div class="topR"><button class="chip" id="rLang">JA</button></div>
   <div class="paper" id="paper"></div>
   <div class="eBtns" data-ad-anchor>
-    <button class="big" id="bAgain">配置を直して再実験</button>
+    <button class="big" id="bAgain">もう一回</button>
     <button class="sq" id="bShare" aria-label="X"><svg viewBox="0 0 24 24"><path d="M17.8 3h3.1l-6.8 7.8L22 21h-6.2l-4.9-6.4L5.3 21H2.2l7.3-8.3L2 3h6.4l4.4 5.8zm-1.1 16.2h1.7L7.4 4.7H5.6z" fill="currentColor"/></svg></button>
   </div>
-  <button class="link" id="bReplay">もう一度見る</button>
 </section>
-
-<div id="sheet" class="sheet" hidden><div class="sheetIn" id="sheetIn"></div></div>
-<div id="toast" class="toast" hidden></div>
 
 <script>
 (function(){
@@ -123,7 +104,7 @@ button,canvas{touch-action:manipulation}
 })();
 </script>
 <script src="sfx.js?v=1"></script>
-<script type="module" src="js/main.js?v=8"></script>
+<script type="module" src="js/main.js?v=9"></script>
 <script src="support.js?v=1" data-ja="肉まん" data-en="a pork bun" data-ko="고기만두"></script>
 </body>
 </html>
