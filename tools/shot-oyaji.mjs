@@ -18,13 +18,13 @@ const only = process.argv[2] || 'all'
 await p.screenshot({ path: ROOT + 'shots/o0.png' })
 await p.evaluate(() => { sessionStorage.setItem('ts_how', '1') })
 await p.click('#bStart'); await p.waitForTimeout(300)
-const L = [['oyaji', 2, 0], ['oyaji', 2, 1], ['oyaji', 2, 2], ['oyaji', 3, 1], ['tire', 6, 1], ['tire', 6, 1], ['oyaji', 6, 1]]
+const L = [['oyaji', 2, 0], ['oyaji', 2, 1], ['oyaji', 2, 2], ['oyaji', 3, 1]]
 await p.evaluate(L => { for (const [t, r, l] of L) window.ts.place(t, r, l) }, L)
 await p.evaluate(() => window.ts.selType('tank'))
 await p.waitForTimeout(400)
 await p.screenshot({ path: ROOT + 'shots/o-edit.png' })
 await p.waitForFunction(() => window.ts.physics, null, { timeout: 15000 }).catch(() => errs.push('physics not loaded'))
-await p.evaluate(() => window.ts.camFix({ p: [-3.5, 2.6, -9], l: [0, 1.3, 2] })); await p.click('#bRun'); await p.waitForTimeout(330)
+await p.evaluate(() => window.ts.camFix({ p: [-3.5, 2.6, -9], l: [0, 1.3, 2] })); await p.click('#bRun'); await p.waitForTimeout(500)
 await p.screenshot({ path: ROOT + 'shots/o1.png' }); await p.waitForTimeout(500)
 await p.screenshot({ path: ROOT + 'shots/o2.png' }); await p.waitForTimeout(400)
 await p.screenshot({ path: ROOT + 'shots/o3.png' })

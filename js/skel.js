@@ -92,6 +92,15 @@ export function makePose(name, t = 0, w = 0) {
     q[P.shL] = qAx(1, 0, 0, 1.0); q[P.shR] = qAx(1, 0, 0, 0.25)
     q[P.uaL] = armDown(1, -0.05).premultiply(qAx(1, 0, 0, -1.55)); q[P.uaR] = armDown(-1, -0.05).premultiply(qAx(1, 0, 0, -1.55))
     q[P.faL] = elbow(P.faL, -0.2); q[P.faR] = elbow(P.faR, -0.2)
+  } else if (name === 'brace' || name === 'slip') { // brace: 当たった直後に肘と膝が深く曲がって腰が落ちる／slip: 片足が後ろへ滑って踏み直す
+    const s = Math.sin(t * 37 + w) * 0.05, slip = name === 'slip'
+    q[P.pelvis] = qAx(1, 0, 0, 0.2)
+    q[P.chest] = qAx(1, 0, 0, 0.32 + s)
+    q[P.head] = qAx(1, 0, 0, -0.9).multiply(qAx(0, 0, 1, Math.sin(t * 17 + w) * 0.12))
+    q[P.thL] = qAx(1, 0, 0, slip ? -0.35 : -1.05).multiply(qAx(0, 0, 1, 0.16)); q[P.thR] = qAx(1, 0, 0, slip ? 0.75 + s : 0.35 + s).multiply(qAx(0, 0, 1, -0.16))
+    q[P.shL] = qAx(1, 0, 0, slip ? 0.5 : 1.5); q[P.shR] = qAx(1, 0, 0, slip ? 0.05 : 0.6)
+    q[P.uaL] = armDown(1, -0.05).premultiply(qAx(1, 0, 0, -1.35)); q[P.uaR] = armDown(-1, -0.05).premultiply(qAx(1, 0, 0, -1.35))
+    q[P.faL] = elbow(P.faL, slip ? -0.5 : -1.05); q[P.faR] = elbow(P.faR, slip ? -0.5 : -1.05)
   } else if (name === 'flail') { // 飛ばされて手足を広げる（3D の物理が無い時）
     q[P.chest] = qAx(1, 0, 0, -0.3 + Math.sin(t * 9 + w) * 0.2)
     q[P.head] = qAx(1, 0, 0, -0.4)

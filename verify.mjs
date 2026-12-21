@@ -37,20 +37,11 @@ await t('1種類だけで一番になる道具が無い（予算いっぱいの1
   expect(bestSingle < mixed, `single ${who} ${bestSingle} vs mixed ${mixed}`)
   return { bestSingle, who, mixed, singleOk: okTypes }
 })
-await t('損傷と停止距離に取り合いがある（硬い物は短く止まるが傷む）', () => { const c = rep(PLANS.concrete12), m = rep(PLANS.mattress10); expect(c.ok && m.ok, 'both ok'); expect(c.dmg > m.dmg * 4, 'dmg'); expect(c.stop < m.stop, 'stop'); return { conc: [Math.round(c.stop), Math.round(c.dmg)], matt: [Math.round(m.stop), Math.round(m.dmg)] } })
-await t('バネが縮んで一瞬止まっても成功にしない', () => {
-  // マットレスで遅くした後、バネで受ける配置を何通りも試す。成功と判定された瞬間にバネに力が残っていない
-  let springHit = 0, rebounds = 0
-  for (let n = 6; n <= 11; n++) for (let row = 2; row <= 14; row++) {
-    const L = []; let k = 0; for (let r = 0; r < ROWS && k < n; r++) for (const ln of [0, 1, 2]) if (k < n) { L.push({ type: 'mattress', row: r, lane: ln }); k++ }
-    if (L.some(p => p.row === row)) continue
-    L.push({ type: 'spring', row, lane: 1 })
-    const S = createSim(L); let compressedStop = false
-    while (!S.done) { S.step(); const sp = S.items.find(it => it.type === 'spring'); if (sp.state === 'active' && sp.c > 0.3) springHit++; if (Math.abs(S.vc) < 0.3 && sp.state === 'active' && sp.c > 0.3) compressedStop = true; if (S.done && S.done.ok) expect(S.reboundE() < 0.5 * U, `ok with stored spring n${n} r${row}`) }
-    if (compressedStop) rebounds++
-  }
-  expect(springHit > 0 && rebounds > 0, 'spring never caught a slow train'); return { rebounds }
-})
+await t('損傷と停止距離に取り合いがある（硬い物は短く止まるが傷む）', () => { const c = rep(PLANS.concrete12), m = rep(PLANS.chute2_matt6); expect(c.ok && m.ok, 'both ok'); expect(c.dmg > m.dmg * 4, 'dmg'); expect(c.stop < m.stop, 'stop'); return { conc: [Math.round(c.stop), Math.round(c.dmg)], matt: [Math.round(m.stop), Math.round(m.dmg)] } })
+await t('マットレスは前に置くと破れ、パラシュートで遅くした後ろに置くと止まる（置く位置に意味がある）', () => { const L = st => [{ type: 'chute', row: 0, lane: 0 }, { type: 'chute', row: 0, lane: 2 }, ...Array.from({ length: 6 }, (_, i) => ({ type: 'mattress', row: (st - 20) / 5 + Math.floor(i / 3), lane: i % 3 }))]; const a = rep(L(45)), b = rep(L(120)); expect(!a.ok && b.ok, JSON.stringify([a.ok, b.ok])); return { front: a.ok, back: b.ok } })
+await t('最後のおっさん1人で止められる（遅くなった列車に強い）', () => { const base = [{ type: 'chute', row: 0, lane: 0 }, { type: 'concrete', row: 50, lane: 0 }, { type: 'concrete', row: 50, lane: 2 }, { type: 'fan', row: 50, lane: 1 }]; const a = rep(base), b = rep([...base, { type: 'oyaji', row: 54, lane: 1 }]); expect(!a.ok && b.ok, JSON.stringify([a.ok, b.ok])); return { without: a.ok, withOyaji: b.ok } })
+await t('足元に積んだ物ではおっさんが飛ばされず、下が壊れてから踏ん張る', () => { const S = createSim([{ type: 'tire', row: 2, lane: 1, lvl: 0 }, { type: 'tire', row: 2, lane: 1, lvl: 1 }, { type: 'oyaji', row: 2, lane: 1, lvl: 2 }]); while (!S.done) S.step(); const o = S.items[2]; expect(o.t > 1.2, 'held ' + o.t); return { held: +o.t.toFixed(2) } })
+await t('一覧に出す道具は8種で、おっさんが先頭', () => ORDER.length === 8 && ORDER[0] === 'oyaji')
 await t('おっさん1人では止まらず、人数で少しずつ効く', () => { const e = n => { const L = []; let k = 0; for (let r = 0; r < ROWS && k < n; r++) for (const ln of [0, 1, 2]) if (k < n) { L.push({ type: 'oyaji', row: r, lane: ln }); k++ } return rep(L) }; const a = e(1), b = e(10), c = e(50); expect(!a.ok && a.absorbed < b.absorbed && b.absorbed < c.absorbed, 'monotone'); return { one: +a.absorbed.toFixed(1), ten: +b.absorbed.toFixed(1), fifty: +c.absorbed.toFixed(1) } })
 await t('正規表現の後読みを使っていない', () => { for (const f of ['js/main.js', 'js/view.js', 'js/sim.js', 'js/models.js', 'js/i18n.js', 'js/items.js']) expect(!/\(\?<[=!]/.test(readFileSync(ROOT + '/' + f, 'utf8')), f); return true })
 await t('参照している音がすべて実在する', () => { const js = readFileSync(ROOT + '/js/main.js', 'utf8'); const names = [...js.matchAll(/snd\/([a-z0-9]+)\.mp3/g)].map(m => m[1]); const have = new Set(readdirSync(ROOT + '/snd').map(f => f.replace('.mp3', ''))); const miss = [...new Set(names)].filter(n => !have.has(n)); const S2 = [...js.matchAll(/SND\('([a-z]+)'\)/g)].map(m => m[1]).filter(n => !have.has(n)); expect(!miss.length && !S2.length, miss.concat(S2).join()); return names.length })

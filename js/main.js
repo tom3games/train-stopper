@@ -64,7 +64,7 @@ const view = createView(canvas, { low: /Android|iPhone|iPad/.test(navigator.user
 setLoad(0.7)
 
 // ───── 編集の状態
-let layout = (LS.get('layout', null) || { v: RULES_VERSION, items: [] }).items.filter(p => ITEMS[p.type] && p.row >= 0 && p.row < ROWS)
+let layout = (LS.get('layout', null) || { v: RULES_VERSION, items: [] }).items.filter(p => ORDER.includes(p.type) && p.row >= 0 && p.row < ROWS)
 normalize(layout)
 let hist = [], fut = [], selType = null, selIdx = -1, cat = 'all', msg = null
 const snap = () => JSON.stringify(layout)
@@ -93,9 +93,9 @@ function renderMsg() {
   else el.textContent = T.place
 }
 function renderTray() {
-  $('cats').innerHTML = Object.keys(CATS).map(c => `<button data-c="${c}" class="${c === cat ? 'on' : ''}">${T.cat[c]}</button>`).join('')
+  $('cats').hidden = true
   const left = TRACK.budget - layoutCost(layout)
-  $('tray').innerHTML = CATS[cat].map(t => `<button class="card${t === selType ? ' on' : ''}${ITEMS[t].cost > left ? ' no' : ''}" data-t="${t}"><span class="pr">${ITEMS[t].cost}</span>${svg(ICON[t])}<span class="nm">${T.names[t]}</span></button>`).join('')
+  $('tray').innerHTML = ORDER.map(t => `<button class="card${t === selType ? ' on' : ''}${ITEMS[t].cost > left ? ' no' : ''}" data-t="${t}"><span class="pr">${ITEMS[t].cost}</span>${svg(ICON[t])}<span class="nm">${T.names[t]}</span></button>`).join('')
 }
 function refresh() {
   const used = layoutCost(layout), left = TRACK.budget - used
@@ -212,7 +212,9 @@ let last = performance.now()
 function loop(now) {
   const dt = Math.min(0.1, (now - last) / 1000); last = now
   if (cur === 'vRun' && sim) {
-    if (!paused) { acc += dt * speedMul; let n = 0; while (acc >= 1 / 60 && n < 12) { acc -= 1 / 60; n++; if (!sim.done) sim.step(); view.simTick() } }
+    // 道具を使い切って終点まで遠い間は早送り（残り40mで戻す）。計算の刻みは同じなので結果は変わらない
+    const coast = !sim.done && sim.X < TRACK.end - 40 && sim.items.every(it => it.state === 'spent' || it.kind === 'chute' || (it.state === 'idle' && it.x < sim.X - 2))
+    if (!paused) { acc += dt * speedMul * (coast ? 4 : 1); let n = 0; while (acc >= 1 / 60 && n < 48) { acc -= 1 / 60; n++; if (!sim.done) sim.step(); view.simTick() } }
     hud()
     if (sim.done) { endWait += dt; if (endWait > (sim.done.ok ? 1.6 : 1.4)) finishRun() }
   }
@@ -277,7 +279,7 @@ $('tSlots').onclick = () => {
   $('sheetIn').onclick = e => {
     const b = e.target.closest('button'); if (!b) return
     if (b.dataset.s != null) { slots[+b.dataset.s] = { v: RULES_VERSION, items: JSON.parse(snap()), at: Date.now() }; LS.set('slots', slots); closeSheet(); toast(T.saved) }
-    if (b.dataset.l != null && slots[+b.dataset.l]) { const prev = snap(); layout = normalize(slots[+b.dataset.l].items.filter(p => ITEMS[p.type]).map(p => ({ ...p }))); selIdx = -1; commit(prev); view.setLayout(layout); closeSheet(); toast(T.loaded) }
+    if (b.dataset.l != null && slots[+b.dataset.l]) { const prev = snap(); layout = normalize(slots[+b.dataset.l].items.filter(p => ORDER.includes(p.type)).map(p => ({ ...p }))); selIdx = -1; commit(prev); view.setLayout(layout); closeSheet(); toast(T.loaded) }
   }
 }
 function openSheet(html, handlers) { $('sheetIn').innerHTML = html; $('sheet').hidden = false; $('sheetIn').onclick = null; for (const k in handlers) $(k).onclick = handlers[k] }

@@ -56,7 +56,7 @@ export function createSim(layout) {
   const items = layout.map((p, id) => {
     const d = ITEMS[p.type]
     const lvl = p.lvl || 0
-    return { id, type: p.type, kind: d.kind, def: d, lane: p.lane, row: p.row, lvl, mul: Math.pow(0.85, lvl), x: cellX(p.row) + 0.4, state: 'idle', c: 0, E: 0, t: 0, F: 0, pos: cellX(p.row) + 0.4, slack: d.slack || 0, plast: 0 }
+    return { id, type: p.type, kind: d.kind, def: d, lane: p.lane, row: p.row, lvl, mul: 1, x: cellX(p.row) + 0.4, state: 'idle', c: 0, E: 0, t: 0, F: 0, pos: cellX(p.row) + 0.4, slack: d.slack || 0, plast: 0 }
   })
   const S = {
     t: 0, cars, items, dmg: 0, events: [], done: null, hold: 0, xmax: 0, vmax: TRACK.v0, laneF: [0, 0, 0], decel: 0, lastV: TRACK.v0, steps: 0,
@@ -70,6 +70,8 @@ export function createSim(layout) {
     const hard = it.def.hard || 0
     S.dmg += hard * (dE / U) * (0.4 + 0.6 * clamp(Math.abs(cars[0].v) / TRACK.v0, 0, 1))
   }
+  // 積んだ物は下から順に働く。下の物がつぶれ切る（押されて滑る・外れる）までは上は待つ
+  const below = it => it.lvl > 0 && S.items.some(o => o !== it && o.row === it.row && o.lane === it.lane && o.lvl < it.lvl && (o.state === 'idle' || o.state === 'active'))
   const eject = (it, why) => { if (it.state === 'spent') return; it.state = 'spent'; ev('eject', it, { why: why || it.def.eject || 'flop' }) }
 
   function sub() {
@@ -92,7 +94,7 @@ export function createSim(layout) {
           F = d.Fp * push * it.mul; absorb(it, F * Math.max(0, v) * H); it.pos = Xl
           if (it.E >= it.cap) { F = 0; eject(it, d.eject) }
         } else if (Xl > it.x + it.c) {
-          if (it.state === 'idle') { it.state = 'active'; const f = clamp(v / TRACK.v0, 0, 1); it.cap = d.cap * U * (1.15 + ((d.fast ?? 1) - 1.15) * f) * it.mul; ev('hit', it) }
+          if (it.state === 'idle') { if (below(it)) continue; it.state = 'active'; const f = clamp(v / TRACK.v0, 0, 1); it.cap = d.cap * U * ((d.slow ?? 1.15) + ((d.fast ?? 1) - (d.slow ?? 1.15)) * f) * it.mul; if (it.lvl) { it.x = Xl - it.c; } ev('hit', it) }
           const nc = Xl - it.x
           const Fy = (d.Fy0 + (d.Fy1 - d.Fy0) * clamp(nc / d.stroke, 0, 1)) * push * it.mul
           absorb(it, Fy * Math.max(0, nc - it.c)); it.c = nc; F = Fy
@@ -112,13 +114,13 @@ export function createSim(layout) {
           if (it.c >= d.stroke) { absorb(it, it.store || 0); it.store = 0; F = 0; eject(it, 'launch'); S.dmg += 4 * clamp(v / TRACK.v0, 0, 1) }
         } else if (it.c > 0) { it.c = 0; it.store = 0 }
       } else if (it.kind === 'person') {
-        if (it.state === 'idle' && front[it.lane] >= it.x) { it.state = 'active'; it.t = 0; ev('hit', it) }
+        if (it.state === 'idle' && front[it.lane] >= it.x && !below(it)) { it.state = 'active'; it.t = 0; it.cap = d.cap * U * (1 + clamp((d.vLow - v) / d.vLow, 0, 1) * (d.lowMul - 1)) * it.mul; ev('hit', it) }
         if (it.state === 'active') {
           it.t += H; it.pos = front[it.lane]
           // 踏ん張る: 吸える量は同じで、速いほど力を抑えて最低 tmin 秒は粘る（すぐ飛ばされない）
-          F = Math.min(d.F, d.cap * U / (Math.max(1, v) * d.tmin)) * clamp(it.t / 0.15, 0, 1) * push * it.mul
+          F = Math.min(d.F, it.cap / (Math.max(1, v) * d.tmin)) * clamp(it.t / 0.15, 0, 1) * push
           absorb(it, F * Math.max(0, v) * H)
-          if (it.E >= d.cap * U * it.mul || it.t >= d.tmax) { F = 0; eject(it, 'net') }
+          if (it.E >= it.cap || (it.t >= d.tmax && Math.abs(v) > 1.5)) { F = 0; eject(it, 'net') }
         }
       } else if (it.kind === 'field') {
         if (d.field === 'glue' && X >= it.x && X <= it.x + d.range) { if (it.state === 'idle') { it.state = 'active'; ev('hit', it) } F = d.c * v; absorb(it, F * v * H) }
@@ -168,7 +170,7 @@ export function createSim(layout) {
     }
     // おっさんが前の道具とはさまれたら外へ
     for (const it of S.items) if (it.kind === 'person' && it.state === 'active') {
-      for (const o of S.items) if (o !== it && o.lane === it.lane && o.state === 'active' && (o.kind === 'crush' || o.kind === 'spring')) { eject(it, 'squeeze'); break }
+      for (const o of S.items) if (o !== it && o.lane === it.lane && o.row !== it.row && o.state === 'active' && (o.kind === 'crush' || o.kind === 'spring')) { eject(it, 'squeeze'); break }
     }
     // 連結器と転がり抵抗
     for (let i = 0; i < CAR.n - 1; i++) {

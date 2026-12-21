@@ -249,7 +249,12 @@ export function createView(canvas, o = {}) {
         const k = Math.max(0.12, 1 - it.c / 3.9); if (m.userData.coil) { m.userData.coil.scale.z = 3.7 * k; m.userData.coil.position.z = -0.2 - (3.7 - 3.7 * k) } if (m.userData.plate) m.userData.plate.position.z = -0.12 - it.c
       } else if (it.kind === 'person' && it.state === 'active') {
         m.position.set(lx + Math.sin(it.id * 3.1) * 0.25, yy, -(it.pos + 0.25 + pile[it.lane])); if (!it.lvl) pile[it.lane] += 0.45
-        const o = m.userData.oyaji; if (o && o.userData.man) { o.rotation.y = 0; m.position.z -= 0.5; poseMan(o, 'push', sim.t, { pitch: 0.12 + Math.sin(sim.t * 23 + it.id) * 0.05 - Math.min(0.5, it.t * 0.4) }) } else if (o) { o.userData.body.rotation.x = -0.45 + Math.sin(sim.t * 30 + it.id) * 0.05; o.userData.body.position.y = Math.sin(sim.t * 40 + it.id) * 0.02 }
+        const o = m.userData.oyaji; if (o && o.userData.man) { o.rotation.y = 0; m.position.z -= 0.5
+          // 0〜0.25秒 沈む → 押し返す → 1.1〜1.5秒 片足が滑って踏み直す → また踏ん張る。限界が近いほど震える
+          const tt = it.t, tired = Math.min(1, it.E / Math.max(1, it.cap)), ph = tt < 0.25 ? 'brace' : (tt > 1.1 && tt < 1.5) ? 'slip' : 'push'
+          poseMan(o, ph, sim.t * (1 + tired * 1.5), { pitch: 0.12 + Math.sin(sim.t * 23 + it.id) * (0.04 + tired * 0.08) - Math.min(0.35, tt * 0.12) })
+          if (ph === 'slip' && Math.random() < 0.5) fx.burst(tmpV.set(m.position.x, 0.45, m.position.z - 0.9), { count: 4, color: 0xffc860, speed: 6, size: 0.08, life: 0.3, gravity: 9 })
+        } else if (o) { o.userData.body.rotation.x = -0.45 + Math.sin(sim.t * 30 + it.id) * 0.05; o.userData.body.position.y = Math.sin(sim.t * 40 + it.id) * 0.02 }
         if (Math.random() < 0.9) fx.burst(tmpV.set(m.position.x, yy + 0.1, m.position.z - 0.6), { count: 3, color: 0xcfc2ae, speed: 2.4, size: 0.5, life: 0.9, gravity: -0.6, up: 0.5 }); if (!it.lvl && Math.random() < 0.35) fx.burst(tmpV.set(m.position.x, 0.45, m.position.z - 0.7), { count: 2, color: 0xffc860, speed: 5, size: 0.07, life: 0.25, gravity: 9 })
       } else if (it.type === 'fan') { if (m.userData.blades) m.userData.blades.rotation.z += dt * 30; if (it.state === 'active' && Math.random() < 0.5) fx.burst(tmpV.set(lx + (Math.random() - 0.5) * 2, 1.4, m.position.z + 2), { count: 1, color: 0xffffff, speed: 0.1, size: 0.18, life: 0.6, gravity: 0, dir: [0, 0, 14] }) }
       else if (it.type === 'magnet' && it.state === 'active') { if (Math.random() < 0.7) fx.burst(tmpV.set(lx, 0.7, m.position.z - 0.5), { count: 3, color: 0x6ac8ff, speed: 3, size: 0.12, life: 0.3, gravity: 0 }) }

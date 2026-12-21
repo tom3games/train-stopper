@@ -68,7 +68,7 @@ export function lodMan(g, vis, shadow, detail) {
 
 // 姿勢をつける。g の世界の位置・向きを足元として、腰の高さは足首が床に着くように合わせる
 const _q = new THREE.Quaternion(), _p = new THREE.Vector3(), _a = new THREE.Vector3(), _gq = new THREE.Quaternion(), _gp = new THREE.Vector3(), _gs = new THREE.Vector3()
-const PITCH = { ready: 0.08, push: 0.72 }
+const PITCH = { ready: 0.08, push: 0.72, brace: 0.62, slip: 0.82 }
 export function poseMan(g, name, t = 0, extra = {}) {
   const u = g.userData; u.pose = name
   g.updateWorldMatrix(true, false); g.matrixWorld.decompose(_gp, _gq, _gs)
