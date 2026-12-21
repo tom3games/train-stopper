@@ -7,14 +7,15 @@ const server = spawn(process.execPath, ['server.mjs'], { cwd: ROOT, env: { ...pr
 await new Promise(r => setTimeout(r, 500))
 const b = await chromium.launch({ args: ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--mute-audio'] })
 const p = await b.newPage({ viewport: { width: 1200, height: 630 }, deviceScaleFactor: 1 })
-await p.goto(`http://localhost:${PORT}/?lang=ja`); await p.waitForFunction(() => window.__tsReady)
+await p.goto(`http://localhost:${PORT}/?lang=ja`); await p.waitForFunction(() => window.__tsReady, null, { timeout: 30000 })
 await p.waitForFunction(() => window.ts.physics, null, { timeout: 20000 })
 await p.evaluate(() => { sessionStorage.setItem('ts_how', '1'); document.getElementById('bStart').click() })
-const L = [['mattress', 0, 0], ['mattress', 0, 1], ['oyaji', 0, 2], ['oyaji', 1, 2], ['tire', 1, 0], ['concrete', 2, 1], ['balloon', 2, 0], ['tank', 3, 1], ['oyaji', 3, 2], ['mattress', 4, 0], ['chute', 1, 1]]
+const L = [['oyaji', 0, 0], ['oyaji', 0, 1], ['oyaji', 0, 2], ['oyaji', 1, 0], ['oyaji', 1, 1], ['oyaji', 1, 2], ['mattress', 2, 1], ['oyaji', 2, 0], ['oyaji', 2, 2], ['tire', 3, 1], ['oyaji', 3, 0], ['oyaji', 3, 2], ['concrete', 4, 1]]
 await p.evaluate(L => { for (const [t, r, l] of L) window.ts.place(t, r, l) }, L)
 await p.evaluate(() => { document.getElementById('bRun').click(); window.ts.dbg.pause() })
-const step = +(process.argv[2] || 100), cam = +(process.argv[3] || 1)
-await p.evaluate(([n, cam]) => { window.ts.dbg.step(n); for (let i = 0; i < cam; i++) document.getElementById('cCam').click() }, [step, cam])
+const step = +(process.argv[2] || 34), cam = +(process.argv[3] || 9)
+const fix = process.argv[4] ? JSON.parse(process.argv[4]) : { p: [4.4, 2.2, -6], l: [-0.6, 1.2, 1.5] }
+await p.evaluate(([n, cam, fix]) => { window.ts.dbg.step(n); for (let i = 0; i < cam; i++) document.getElementById('cCam').click(); if (fix) window.ts.camFix(fix) }, [step, cam, cam === 9 ? fix : null])
 await p.waitForTimeout(1200)
 await p.addStyleTag({ content: '#vRun{display:none!important}' })
 await p.evaluate(() => {

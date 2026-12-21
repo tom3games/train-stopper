@@ -38,3 +38,13 @@ slug: train-stopper ／ 名前空間 ts（window.__tsReady・window.ts）／ 公
 英語の一行: Spend a budget of 100 on gear, hire office guys, line them up on the track and see how fast you can stop a 150 km/h runaway train.
 
 KWS 候補: 暴走列車 ゲーム／電車 止める ゲーム／列車 止める シミュレーター／物理 シミュレーション ゲーム ブラウザ／バカゲー 電車／train stopper game／stop the train game／runaway train simulator
+
+## 2026-12-21 おっさんを骨入りの人に（メインの依頼）
+
+- 箱と円柱の人形をやめ、models/man_staff.glb（MakeHuman CC0・office-bowling から）に替えた。js/people.js・js/skel.js（office-bowling の作りを流用）
+- 姿勢: 構え（ready・待機中ゆれる）・踏ん張り（push・前傾で両手を列車に）・飛ばされる（11部位の Rapier ラグドール。人どうしは当たらない・同時に動かすのは14人まで）。Rapier が無い時は flail の姿勢で放物線
+- 色違い4種（紺・灰・茶・元の黒）。50人分は使い回し（配置を作り直しても複製しない）
+- 重さ: 1人 約9.8千三角形。50人で画面外は描かない・影は近い12人まで・眉と目は近い時だけ。姿勢の計算は 50人で 1フレーム約1ms。実機の fps は未測（ソフト描画の数値は当てにならない）
+- ついでに直した: 横カメラ（ネットの外で何も映らなかった）・全体カメラ（列車が画面外）・運転席カメラ（車体の中で真っ暗）
+- og.png を「おっさん達が列車の鼻先を押す」構図で撮り直し（og.mjs、?v=2）。CREDITS.md と遊び方の下に「人物: MakeHuman (CC0)」
+- 結果の計算（sim.js）は触っていない。verify.mjs 31項目 ok（50人の読み込み・ラグドールの着地がネットの内側、を足した）

@@ -164,7 +164,9 @@ export function makeOyaji(seed = 0) {
 }
 
 // ───────── 道具（原点は前の面の床。列車は +z 側から来る＝前の面は +z）
-export function makeItem(type) {
+let OYAJI = null
+export function setOyajiFactory(f) { OYAJI = f }
+export function makeItem(type, opt = {}) {
   mats()
   const g = new THREE.Group(); g.userData.type = type
   const add = (m, x, y, z) => { m.position.set(x, y, z); g.add(m); return m }
@@ -210,7 +212,7 @@ export function makeItem(type) {
       const line = box(1.4, 0.02, 0.18, MAT.hazard); add(line, 0, 0.012, -0.1)
       break
     }
-    case 'oyaji': { const o = makeOyaji(); g.add(o); g.userData.oyaji = o; break }
+    case 'oyaji': { const o = OYAJI ? OYAJI(opt) : makeOyaji(); g.add(o); g.userData.oyaji = o; break }
     case 'car': {
       const s = new THREE.Shape(); s.moveTo(0, 0.25); s.lineTo(4.1, 0.25); s.lineTo(4.15, 0.75); s.lineTo(3.3, 0.9); s.lineTo(2.6, 1.42); s.lineTo(1.2, 1.42); s.lineTo(0.7, 0.92); s.lineTo(0.02, 0.82); s.lineTo(0, 0.25)
       const cg = new THREE.ExtrudeGeometry(s, { depth: 1.6, bevelEnabled: true, bevelSize: 0.08, bevelThickness: 0.08, bevelSegments: 3 }); cg.translate(0, 0, -0.8); cg.rotateY(Math.PI / 2)

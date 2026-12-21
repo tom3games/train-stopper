@@ -313,8 +313,7 @@ window.addEventListener('keydown', e => {
 // ───── 起動
 view.setLayout(layout); view.setTitle(true); applyLang(); show('vTitle')
 requestAnimationFrame(t => { last = t; loop(t) })
-setLoad(1)
-setTimeout(() => { $('load').style.transition = 'opacity .35s'; $('load').style.opacity = '0'; setTimeout(() => $('load').hidden = true, 380) }, 120)
+const hideLoad = () => { setLoad(1); $('load').style.transition = 'opacity .35s'; $('load').style.opacity = '0'; setTimeout(() => $('load').hidden = true, 380) }
 view.loadPhysics()
 
 // 検査用の窓口
@@ -322,7 +321,12 @@ window.ts = {
   get view() { return cur }, get layout() { return layout }, set layout(v) { layout = v; view.setLayout(layout); refresh() },
   place, moveTo, removeAt, canPlace: (t, r, l) => canPlace(layout, t, r, l), cost: () => layoutCost(layout), left: () => TRACK.budget - layoutCost(layout),
   cellXY: (r, l) => view.cellXY(r, l), get sim() { return sim }, get rep() { return lastRep }, runAll: L => report(runAll(L), L),
-  setSpeed: v => { speedMul = v }, focus: f => { view.ed.focus = f }, ed: view.ed, get physics() { return view.physicsOn() }, selType: t => { selType = t; refresh() }, get selIdx() { return selIdx },
+  setSpeed: v => { speedMul = v }, focus: f => { view.ed.focus = f }, ed: view.ed, ragN: () => view.ragN(), meshesSkinned: () => view.meshes().filter(m => m.userData.oyaji && m.userData.oyaji.userData.man).length, camFix: v => { view.camFix = v }, poseMs: () => view.poseMs(), ragInfo: () => view.ragInfo(), debrisN: () => view.debrisN(), get physics() { return view.physicsOn() }, selType: t => { selType = t; refresh() }, get selIdx() { return selIdx },
   dbg: { pause: () => { paused = true }, step: n => { for (let i = 0; i < n; i++) { if (sim && !sim.done) sim.step(); view.simTick() } } },
 }
-window.__tsReady = true
+// 人のモデルを読み終えてから始める（読めなければ 10 秒で前の絵のまま始める）
+Promise.race([view.peopleP, new Promise(r => setTimeout(() => r(false), 10000))]).then(ok => {
+  window.__tsPeople = !!ok
+  view.setLayout(layout); hideLoad(); window.__tsReady = true
+})
+window.__tsCalls = () => [view.renderer.info.render.calls, view.renderer.info.render.triangles]

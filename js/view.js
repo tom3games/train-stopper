@@ -1,7 +1,8 @@
 // 3D の画面。編集中の線路と道具、実験中の列車と飛び散る物（Rapier）、カメラ
 import * as THREE from 'three'
 import { setupLook, createFx } from './look.js'
-import { makeCar, makeItem, makeCanopy, makeFacility, makeSky, MAT } from './models.js'
+import { makeCar, makeItem, makeCanopy, makeFacility, makeSky, MAT, setOyajiFactory } from './models.js'
+import { loadPeople, peopleReady, acquireMan, releaseAll, poseMan, makeRagdoll, readRagdoll, lodMan } from './people.js'
 import { TRACK, CAR, ROWS, cellX } from './sim.js'
 import { ITEMS } from './items.js'
 
@@ -53,16 +54,18 @@ export function createView(canvas, o = {}) {
   function placeMesh(m, p) { m.position.set(laneXw(p.lane), 0.4, -(cellX(p.row) + 0.4)); m.rotation.set(0, 0, 0); const r = (p.rot || 0) % 4; if (m.userData.oyaji) m.userData.oyaji.rotation.y = r * Math.PI / 2; else m.rotation.y = YAW[r] }
   function setLayout(layout) {
     for (const m of meshes) itemsG.remove(m)
-    meshes = layout.map(p => { const m = makeItem(p.type); placeMesh(m, p); m.userData.base = { x: m.position.x, z: m.position.z }; itemsG.add(m); return m })
+    releaseAll(); let nOy = 0
+    meshes = layout.map(p => { const m = makeItem(p.type, { variant: nOy }); if (p.type === 'oyaji') nOy++; placeMesh(m, p); m.userData.base = { x: m.position.x, z: m.position.z }; itemsG.add(m); return m })
+    poseIdle(0, true)
   }
   function setGhost(type, row, lane, ok) {
-    if (type !== ghostType) { if (ghost) scene.remove(ghost); ghost = type ? makeItem(type) : null; ghostType = type; if (ghost) { ghost.traverse(m => { if (m.isMesh) { m.material = m.material.clone(); m.material.transparent = true; m.material.opacity = 0.55; m.castShadow = false } }); scene.add(ghost) } }
+    if (type !== ghostType) { if (ghost) scene.remove(ghost); ghost = type ? makeItem(type, { ghost: true }) : null; ghostType = type; if (ghost) { ghost.traverse(m => { if (m.isMesh) { m.material = m.material.clone(); m.material.transparent = true; m.material.opacity = 0.55; m.castShadow = false } }); scene.add(ghost) } }
     const show = row != null && row >= 0
     preview.visible = show; if (ghost) ghost.visible = show && !!type
     if (!show) return
     preview.material.map = ok ? okTex : ngTex
     preview.position.set(laneXw(lane), 0.46, -(cellX(row) + TRACK.cell / 2))
-    if (ghost) ghost.position.set(laneXw(lane), 0.4, -(cellX(row) + 0.4))
+    if (ghost) { ghost.position.set(laneXw(lane), 0.4, -(cellX(row) + 0.4)); const o = ghost.userData.oyaji; if (o && o.userData.man) poseMan(o, 'ready', 0) }
   }
   function setSelected(p) { selRing.visible = !!p; if (p) selRing.position.set(laneXw(p.lane), 0.47, -(cellX(p.row) + TRACK.cell / 2)) }
 
@@ -90,6 +93,28 @@ export function createView(canvas, o = {}) {
   // 実験の状態
   let mode = 'edit', camMode = 0, sim = null, R = null, world = null, debris = [], ttl = 0, shake = 0, lastEv = 0, onEvent = null
   const camPos = new THREE.Vector3(), camLook = new THREE.Vector3()
+  // おっさん: 骨入りの人。読めたら道具の oyaji の中身をこれにする
+  setOyajiFactory(null)
+  const peopleP = loadPeople().then(() => { setOyajiFactory(opt => acquireMan(opt.variant || 0, !!opt.ghost)); return true }).catch(() => false)
+  let idleN = 0, poseMs = 0
+  const lodV = new THREE.Vector3()
+  function poseIdle(t, all) {
+    if (!peopleReady()) return
+    idleN++
+    const cz = camera.position.z
+    camera.updateMatrixWorld()
+    let nSh = 0
+    const lod = o => { o.getWorldPosition(lodV); const d = Math.hypot(lodV.x - camera.position.x, lodV.z - camera.position.z); lodV.y += 0.9; lodV.project(camera); const vis = lodV.z < 1 && Math.abs(lodV.x) < 1.25 && Math.abs(lodV.y) < 1.3; const sh = vis && d < 30 && nSh < 12; if (sh) nSh++; lodMan(o, vis, sh, d < 22 && camera.position.y < 12); return vis }
+    for (const d of debris) if (d.rag || d.man) lod(d.obj)
+    for (let i = 0; i < meshes.length; i++) {
+      const o = meshes[i].userData.oyaji; if (!o || !o.userData.man || o.userData.rag || o.userData.flying) continue
+      if (!lod(o) && !all) continue
+      const it = sim && sim.items[i]; if (it && it.state !== 'idle') continue
+      // 遠い人は間引く（近い 70m は毎回、それより遠いと 6 回に 1 回）
+      if (!all && Math.abs(meshes[i].position.z - cz) > 70 && (idleN + i) % 6) continue
+      poseMan(o, 'ready', t)
+    }
+  }
   async function loadPhysics() {
     if (R) return R
     try { const mod = await import('../vendor/rapier.js'); await mod.default.init(); R = mod.default } catch (e) { R = false }
@@ -105,16 +130,16 @@ export function createView(canvas, o = {}) {
   }
   function startRun(s, layout) {
     sim = s; mode = 'run'; grid.visible = false; startLine.visible = false; preview.visible = false; selRing.visible = false; if (ghost) ghost.visible = false
+    for (const d of debris) dropDebris(d); debris = []
     setLayout(layout)
     for (const c of canopies) train.remove(c.g); canopies.length = 0
     for (const [, r] of ropes) scene.remove(r); ropes.clear()
-    for (const d of debris) scene.remove(d.obj); debris = []
     for (const c of cars) { const cr = c.userData.crack; if (cr) cr.material.opacity = 0; if (c.userData.lights) for (const l of c.userData.lights) l.material.emissiveIntensity = 2.2; if (c.userData.skirt) c.userData.skirt.visible = true; if (c.userData.nose) c.userData.nose.scale.z = 1 }
     rocketPod.visible = layout.some(p => p.type === 'rocket'); flame.visible = false
     world = newWorld(); lastEv = 0; shake = 0
     syncTrain()
   }
-  function endRun() { mode = 'edit'; grid.visible = true; startLine.visible = true; sim = null; for (const d of debris) scene.remove(d.obj); debris = []; world = null; for (const c of canopies) train.remove(c.g); canopies.length = 0; for (const [, r] of ropes) scene.remove(r); ropes.clear(); resetTrain() }
+  function endRun() { mode = 'edit'; grid.visible = true; startLine.visible = true; sim = null; for (const d of debris) dropDebris(d); debris = []; world = null; for (const c of canopies) train.remove(c.g); canopies.length = 0; for (const [, r] of ropes) scene.remove(r); ropes.clear(); resetTrain() }
   function resetTrain() { for (let i = 0; i < CAR.n; i++) cars[i].position.set(0, 0, i * (CAR.len + CAR.gap)); rocketPod.visible = false }
   resetTrain()
   function syncTrain() {
@@ -144,8 +169,26 @@ export function createView(canvas, o = {}) {
       debris.push({ obj, b, t: 0 })
     } else debris.push({ obj, v: new THREE.Vector3(vx, vy, vz), w: new THREE.Vector3(Math.sin(p.z) * 4, side * 2, Math.cos(p.z) * 3), t: 0 })
     obj.position.copy(p); scene.attach(obj)
-    while (debris.length > 70) { const d = debris.shift(); scene.remove(d.obj); if (d.b && world) world.removeRigidBody(d.b) }
+    while (debris.length > 70) dropDebris(debris.shift())
   }
+  let ragN = 0, camFix = null
+  function tossMan(m, v, lane) {
+    const o = m.userData.oyaji, p = new THREE.Vector3(); m.getWorldPosition(p)
+    const side = lane === 0 ? -1 : lane === 2 ? 1 : (Math.sin(p.z * 7.1) > 0 ? 1 : -1)
+    const vx = side * (7 + Math.abs(Math.sin(p.z * 2.3)) * 4), vy = 4.5 + Math.abs(Math.cos(p.z * 1.3)) * 2.5, vz = -v * 0.6
+    scene.attach(o); itemsG.remove(m)
+    if (world) {
+      // 当たった所（胸）が強く押され、足は遅れる
+      const bodies = makeRagdoll(R, world, o, (i, pp) => { const h = Math.min(1.25, Math.max(0.55, (pp.y - p.y) / 1.2 + 0.4)); return { x: vx * h, y: vy * (0.8 + 0.3 * h), z: vz * h } }, { x: -side * 2.5, y: side * 3, z: side * 4 })
+      o.userData.rag = bodies
+      debris.push({ obj: o, rag: bodies, t: 0 })
+      // 同時に動かすのは 14 人まで。古い人から止める
+      ragN++
+      const live = debris.filter(d => d.rag && !d.frozen)
+      if (live.length > 14) { const d = live[0]; for (const b of d.rag) world.removeRigidBody(b); d.frozen = true }
+    } else { o.userData.flying = true; o.position.copy(p); debris.push({ obj: o, man: true, v: new THREE.Vector3(vx, vy, vz), w: new THREE.Vector3(side * 3, side * 2, side * 4), t: 0 }) }
+  }
+  function dropDebris(d) { scene.remove(d.obj); if (d.b && world) world.removeRigidBody(d.b); if (d.rag && !d.frozen && world) for (const b of d.rag) world.removeRigidBody(b); if (d.obj.userData) { d.obj.userData.rag = null; d.obj.userData.flying = false } }
   function handleEvents() {
     const evs = sim.events
     for (; lastEv < evs.length; lastEv++) {
@@ -155,15 +198,16 @@ export function createView(canvas, o = {}) {
         const hard = m && ['concrete', 'car', 'spring'].includes(e.item)
         fx.burst(front, { count: hard ? 26 : 10, color: hard ? 0xffd27a : 0xe8e2d4, speed: hard ? 6 : 3, size: hard ? 0.18 : 0.3, life: 0.6, gravity: 6 })
         shake = Math.min(1, shake + (hard ? 0.6 : 0.25) * Math.min(1, e.v / 30))
-        if (e.item === 'oyaji' && m && m.userData.oyaji) m.userData.oyaji.userData.body.rotation.x = -0.35
+        if (e.item === 'oyaji' && m && m.userData.oyaji && m.userData.oyaji.userData.body) m.userData.oyaji.userData.body.rotation.x = -0.35
       } else if (e.type === 'eject') {
         if (!m) continue
         if (e.why === 'pop') { fx.burst(front.setY(1.6), { count: 30, color: 0xe23a3a, speed: 8, size: 0.25, life: 0.5, gravity: 2 }); m.visible = false; continue }
         if (e.why === 'burst' || e.item === 'tank') fx.burst(front, { count: 60, color: 0x7cc8f0, speed: 9, size: 0.32, life: 1.0, gravity: 9, up: 0.9 })
         if (e.why === 'shatter') fx.burst(front, { count: 40, color: 0xb0aaa0, speed: 7, size: 0.22, life: 1.0, gravity: 9 })
         if (e.why === 'scatter') { const kids = m.children.filter(c => c.geometry && c.geometry.type === 'TorusGeometry'); for (const k of kids) toss(k, e.v, 'scatter', e.lane) }
-        if (e.why === 'net' && m.userData.oyaji) { const wig = m.userData.oyaji.userData.wig; if (wig) { const wv = e.v; toss(wig, wv * 0.4 + 6, 'launch', e.lane) } }
-        toss(m, Math.max(0, e.v), e.why, e.lane)
+        if (e.why === 'net' && m.userData.oyaji && !m.userData.oyaji.userData.man) { const wig = m.userData.oyaji.userData.wig; if (wig) { const wv = e.v; toss(wig, wv * 0.4 + 6, 'launch', e.lane) } }
+        if (m.userData.oyaji && m.userData.oyaji.userData.man) tossMan(m, Math.max(0, e.v), e.lane)
+        else toss(m, Math.max(0, e.v), e.why, e.lane)
       } else if (e.type === 'deploy') {
         const cg = makeCanopy(); cg.position.set(0, 2.8, CAR.len + 9); cg.scale.setScalar(0.05); cars[CAR.n - 1].add(cg); canopies.push({ g: cg, t: 0, id: e.id }); if (m) m.visible = false
       } else if (e.type === 'ignite') { flame.visible = true } else if (e.type === 'burnout') { flame.visible = false }
@@ -188,7 +232,7 @@ export function createView(canvas, o = {}) {
         const k = Math.max(0.12, 1 - it.c / 3.9); if (m.userData.coil) { m.userData.coil.scale.z = 3.7 * k; m.userData.coil.position.z = -0.2 - (3.7 - 3.7 * k) } if (m.userData.plate) m.userData.plate.position.z = -0.12 - it.c
       } else if (it.kind === 'person' && it.state === 'active') {
         m.position.set(lx + Math.sin(it.id * 3.1) * 0.25, 0.4, -(it.pos + 0.25 + pile[it.lane])); pile[it.lane] += 0.45
-        const o = m.userData.oyaji; if (o) { o.userData.body.rotation.x = -0.45 + Math.sin(sim.t * 30 + it.id) * 0.05; o.userData.body.position.y = Math.sin(sim.t * 40 + it.id) * 0.02 }
+        const o = m.userData.oyaji; if (o && o.userData.man) { o.rotation.y = 0; m.position.z -= 0.5; poseMan(o, 'push', sim.t) } else if (o) { o.userData.body.rotation.x = -0.45 + Math.sin(sim.t * 30 + it.id) * 0.05; o.userData.body.position.y = Math.sin(sim.t * 40 + it.id) * 0.02 }
         if (Math.random() < 0.8) fx.burst(tmpV.set(m.position.x, 0.5, m.position.z - 0.2), { count: 2, color: 0xd9d4cc, speed: 2, size: 0.45, life: 0.9, gravity: -0.6, up: 0.5 })
       } else if (it.type === 'fan') { if (m.userData.blades) m.userData.blades.rotation.z += dt * 30; if (it.state === 'active' && Math.random() < 0.5) fx.burst(tmpV.set(lx + (Math.random() - 0.5) * 2, 1.4, m.position.z + 2), { count: 1, color: 0xffffff, speed: 0.1, size: 0.18, life: 0.6, gravity: 0, dir: [0, 0, 14] }) }
       else if (it.type === 'magnet' && it.state === 'active') { if (Math.random() < 0.7) fx.burst(tmpV.set(lx, 0.7, m.position.z - 0.5), { count: 3, color: 0x6ac8ff, speed: 3, size: 0.12, life: 0.3, gravity: 0 }) }
@@ -213,8 +257,8 @@ export function createView(canvas, o = {}) {
     if (world) {
       for (let i = 0; i < CAR.n; i++) world.trainBodies[i].setNextKinematicTranslation({ x: 0, y: 0, z: cars[i].position.z })
       world.step()
-      for (const d of debris) { const t = d.b.translation(), q = d.b.rotation(); d.obj.position.set(t.x, t.y, t.z); d.obj.quaternion.set(q.x, q.y, q.z, q.w) }
-    } else for (const d of debris) { d.v.y -= 9.8 * dt; d.obj.position.addScaledVector(d.v, dt); if (d.obj.position.y < 0.2) { d.obj.position.y = 0.2; d.v.multiplyScalar(0.6); d.v.y = Math.abs(d.v.y) * 0.3 } d.obj.rotation.x += d.w.x * dt; d.obj.rotation.z += d.w.z * dt }
+      for (const d of debris) { if (d.rag) { if (!d.frozen) readRagdoll(d.obj, d.rag); continue } const t = d.b.translation(), q = d.b.rotation(); d.obj.position.set(t.x, t.y, t.z); d.obj.quaternion.set(q.x, q.y, q.z, q.w) }
+    } else for (const d of debris) { if (d.man) { d.t += dt; d.v.y -= 9.8 * dt; d.obj.position.addScaledVector(d.v, dt); if (d.obj.position.y < 0) { d.obj.position.y = 0; d.v.multiplyScalar(0.5); d.v.y = Math.abs(d.v.y) * 0.25 } d.obj.rotation.z += d.w.z * dt * Math.min(1, d.v.length() / 4); poseMan(d.obj, 'flail', d.t, { pitch: -Math.min(1.4, d.t * 2) }); continue } d.v.y -= 9.8 * dt; d.obj.position.addScaledVector(d.v, dt); if (d.obj.position.y < 0.2) { d.obj.position.y = 0.2; d.v.multiplyScalar(0.6); d.v.y = Math.abs(d.v.y) * 0.3 } d.obj.rotation.x += d.w.x * dt; d.obj.rotation.z += d.w.z * dt }
   }
   // 1/60 秒ぶん（sim.step と同じ回数だけ呼ぶ）
   function simTick() { if (!sim) return; handleEvents(); syncTrain(); updateItems(1 / 60); updateDamage(); updateDebris(1 / 60) }
@@ -224,14 +268,15 @@ export function createView(canvas, o = {}) {
     let p, l
     switch (camMode) {
       case 0: p = [6.5, 9, fz + 11], l = [0, 0.6, fz - 20]; break
-      case 1: p = [8.2, 2.6, fz + 1], l = [0, 1.6, fz - 9]; break
-      case 2: p = [38, 70, fz - 40], l = [0, 0, fz - 60]; break
+      case 1: p = [8.4, 3, fz + 3], l = [0, 1.1, fz - 5]; break
+      case 2: p = [22, 36, fz + 34], l = [0, 0, fz - 18]; break
       case 3: p = [4.5, 2.6, fz - 26], l = [0, 2, fz + 6]; break
-      default: p = [0.6, 3.5, fz + 1.2], l = [0.3, 3.0, fz - 30]
+      default: p = [0.45, 3.1, fz - 0.35], l = [0.3, 2.4, fz - 30]
     }
-    const k = camMode === 4 ? 1 : 1 - Math.exp(-dt * 6)
+    if (camFix) { p = [camFix.p[0], camFix.p[1], fz + camFix.p[2]]; l = [camFix.l[0], camFix.l[1], fz + camFix.l[2]] }
+    const k = camMode === 4 || camFix ? 1 : 1 - Math.exp(-dt * 6)
     camPos.lerp(tmpV.set(...p), k); camLook.lerp(new THREE.Vector3(...l), k)
-    if (camMode === 4) { camPos.set(...p); camLook.set(...l) }
+    if (camMode === 4 || camFix) { camPos.set(...p); camLook.set(...l) }
     const sh = shake * 0.35; shake *= Math.exp(-dt * 5)
     camera.position.copy(camPos).add(tmpV.set((Math.random() - 0.5) * sh, (Math.random() - 0.5) * sh, 0)); camera.lookAt(camLook)
     camera.fov = camMode === 4 ? 70 : 52 + Math.min(10, V * 0.18); camera.updateProjectionMatrix()
@@ -250,6 +295,7 @@ export function createView(canvas, o = {}) {
     if (mode === 'run' && sim) { runCam(dt); const kmh = Math.round(Math.abs(sim.V) * 3.6); if (kmh !== ledV) { ledV = kmh; fac.setLed(String(kmh)) } }
     else if (mode === 'title') { const t = performance.now() / 1000; camera.position.set(3.6, 1.5, -24 + Math.sin(t * 0.2) * 0.3); camera.lookAt(-0.6, 2.6, 12); camera.fov = 48; camera.updateProjectionMatrix(); L.sun.target.position.set(0, 0, -20) }
     else { edCam(); if (ledV !== 150) { ledV = 150; fac.setLed('150') } }
+    const tp = performance.now(); poseIdle(performance.now() / 1000, false); poseMs = poseMs * 0.9 + (performance.now() - tp) * 0.1
     fx.update(dt)
     renderer.render(scene, camera)
   }
@@ -258,6 +304,6 @@ export function createView(canvas, o = {}) {
   return {
     renderer, scene, camera, ed, setLayout, setGhost, setSelected, pick, cellXY, startRun, endRun, simTick, frame, loadPhysics, setTitle,
     get mode() { return mode }, set camMode(v) { camMode = v; snapCam() }, get camMode() { return camMode },
-    set onEvent(f) { onEvent = f }, meshes: () => meshes, physicsOn: () => !!R, worldOn: () => !!world, debrisN: () => debris.length,
+    set onEvent(f) { onEvent = f }, meshes: () => meshes, physicsOn: () => !!R, worldOn: () => !!world, debrisN: () => debris.length, peopleP, poseMs: () => poseMs, set camFix(v) { camFix = v }, ragN: () => debris.filter(d => d.rag && !d.frozen).length, ragInfo: () => debris.filter(d => d.rag).map(d => { const o = d.obj.userData.parts; return [o[0].p.x, o[0].p.y, o[2].p.y].map(v => Math.round(v * 10) / 10) }),
   }
 }

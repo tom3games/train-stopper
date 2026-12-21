@@ -84,6 +84,19 @@ await t('スタート→遊び方3ページ→編集（次へボタンは同じ�
   expect(await p.evaluate(() => window.ts.view) === 'vEdit', 'edit'); expect(new Set(ids.map(Math.round)).size === 1, 'next moved ' + ids)
   return await p.evaluate(() => !!document.getElementById('howAd'))
 })
+await t('おっさんは骨入りの人で、50人置いても動き、当たると人形のように飛ばされる', async () => {
+  expect(await p.evaluate(() => window.__tsPeople) === true, 'people model not loaded')
+  const r = await p.evaluate(() => {
+    const L = []; for (let r = 0; r < 17; r++) for (const l of [0, 1, 2]) if (L.length < 50) L.push({ type: 'oyaji', row: r, lane: l, rot: 0 })
+    window.ts.layout = L
+    const skinned = window.ts.meshesSkinned()
+    document.getElementById('bRun').click(); window.ts.dbg.pause(); window.ts.dbg.step(150)
+    const rag = window.ts.ragN(), info = window.ts.ragInfo()
+    document.getElementById('cStop').click(); window.ts.layout = []
+    return { skinned, rag, landedInNets: info.every(([x]) => Math.abs(x) < 9.5) }
+  })
+  expect(r.skinned === 50 && r.rag > 0 && r.landedInNets, JSON.stringify(r)); return r
+})
 await t('音を鳴らす操作の後も無音', async () => p.evaluate(() => window.__muteOk ? window.__muteOk() : true))
 await t('本物のタップで道具を選んで線路のマスに置ける（3列・前後）', async () => {
   const placed = []
