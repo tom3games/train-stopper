@@ -318,7 +318,7 @@ export function makeFacility(scene, { end = 300, laneW = 1.6 } = {}) {
   // 距離の札（10m ごとに床、50m ごとに柱）
   const label = (txt, big) => { const c = document.createElement('canvas'); c.width = 256; c.height = 128; const x = c.getContext('2d'); x.fillStyle = big ? '#1b2a3a' : 'rgba(0,0,0,0)'; x.fillRect(0, 0, 256, 128); x.fillStyle = big ? '#fff' : '#232323'; x.font = `800 ${big ? 78 : 70}px system-ui,sans-serif`; x.textAlign = 'center'; x.textBaseline = 'middle'; x.fillText(txt, 128, 68); const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4; return t }
   for (let d = 0; d <= end; d += 10) {
-    const p = new THREE.Mesh(new THREE.PlaneGeometry(2.0, 1.0), new THREE.MeshBasicMaterial({ map: label(String(d), false), transparent: true, depthWrite: false })); p.rotation.x = -Math.PI / 2; p.position.set(-4.7, 0.02, -d); root.add(p)
+    const p = new THREE.Mesh(new THREE.PlaneGeometry(2.0, 1.0), new THREE.MeshBasicMaterial({ map: label(String(d), false), transparent: true, depthWrite: false })); p.rotation.set(-Math.PI / 2, 0, Math.PI); p.position.set(-4.7, 0.02, -d); root.add(p)
     const tk = box(1.0, 0.01, 0.08, MAT.white); tk.position.set(-3.9, 0.02, -d); root.add(tk)
     if (d % 50 === 0 && d > 0) { const post = box(0.12, 2.4, 0.12, MAT.steelDark); post.position.set(-4.4, 1.2, -d); root.add(post); const bd = new THREE.Mesh(new THREE.PlaneGeometry(1.6, 0.8), new THREE.MeshBasicMaterial({ map: label(d + 'm', true) })); bd.position.set(-4.4, 2.5, -d + 0.07); root.add(bd); const bk = bd.clone(); bk.rotation.y = Math.PI; bk.position.z = -d - 0.07; root.add(bk) }
   }
@@ -349,6 +349,7 @@ export function makeFacility(scene, { end = 300, laneW = 1.6 } = {}) {
   for (const x of [-1.6, 1.6]) { const p = box(0.2, 4.4, 0.2, MAT.steelDark); p.position.set(x, 2.2, 0); board.add(p) }
   const frame = box(4.2, 1.7, 0.3, MAT.black); frame.position.y = 4.2; board.add(frame)
   const face = new THREE.Mesh(new THREE.PlaneGeometry(3.9, 1.46), new THREE.MeshBasicMaterial({ map: led, toneMapped: false })); face.position.set(0, 4.2, 0.16); board.add(face)
+  const faceB = face.clone(); faceB.rotation.y = Math.PI; faceB.position.z = -0.16; board.add(faceB)
   const setLed = (txt) => { const x = lc.getContext('2d'); x.fillStyle = '#0b0b0b'; x.fillRect(0, 0, 512, 192); x.fillStyle = '#ff9a1f'; x.font = '800 120px ui-monospace,Menlo,monospace'; x.textAlign = 'center'; x.textBaseline = 'middle'; x.shadowColor = '#ff6a00'; x.shadowBlur = 18; x.fillText(txt, 256, 100); led.needsUpdate = true }
   setLed('150')
   // 遠くの山と街

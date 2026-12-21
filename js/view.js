@@ -51,11 +51,17 @@ export function createView(canvas, o = {}) {
   const itemsG = new THREE.Group(); scene.add(itemsG)
   let meshes = []
   const YAW = [0, 0.3, 0, -0.3]
-  function placeMesh(m, p) { m.position.set(laneXw(p.lane), 0.4, -(cellX(p.row) + 0.4)); m.rotation.set(0, 0, 0); const r = (p.rot || 0) % 4; if (m.userData.oyaji) m.userData.oyaji.rotation.y = r * Math.PI / 2; else m.rotation.y = YAW[r] }
+  // 積んだ時の高さ（種類ごとに1回だけ測る）
+  const hCache = {}, _bx = new THREE.Box3(), _sz = new THREE.Vector3()
+  function itemH(type) { if (hCache[type] == null) { if (type === 'oyaji') return 1.75; const m = makeItem(type, { ghost: true }); _bx.setFromObject(m); _bx.getSize(_sz); hCache[type] = Math.max(0.3, Math.min(3.5, _sz.y)) } return hCache[type] }
+  function stackY(layout, p) { let y = 0.4; for (const q of layout) if (q !== p && q.row === p.row && q.lane === p.lane && (q.lvl || 0) < (p.lvl || 0)) y += itemH(q.type) * 0.96; return y }
+  function placeMesh(m, p, y) { m.position.set(laneXw(p.lane), y ?? 0.4, -(cellX(p.row) + 0.4)); m.rotation.set(0, 0, 0); const r = (p.rot || 0) % 4; if (m.userData.oyaji) m.userData.oyaji.rotation.y = r * Math.PI / 2; else m.rotation.y = YAW[r] }
+  let curLayout = []
   function setLayout(layout) {
+    curLayout = layout
     for (const m of meshes) itemsG.remove(m)
     releaseAll(); let nOy = 0
-    meshes = layout.map(p => { const m = makeItem(p.type, { variant: nOy }); if (p.type === 'oyaji') nOy++; placeMesh(m, p); m.userData.base = { x: m.position.x, z: m.position.z }; itemsG.add(m); return m })
+    meshes = layout.map(p => { const m = makeItem(p.type, { variant: nOy }); if (p.type === 'oyaji') nOy++; placeMesh(m, p, stackY(layout, p)); m.userData.base = { x: m.position.x, y: m.position.y, z: m.position.z }; m.userData.lp = p; itemsG.add(m); return m })
     poseIdle(0, true)
   }
   function setGhost(type, row, lane, ok) {
@@ -65,7 +71,7 @@ export function createView(canvas, o = {}) {
     if (!show) return
     preview.material.map = ok ? okTex : ngTex
     preview.position.set(laneXw(lane), 0.46, -(cellX(row) + TRACK.cell / 2))
-    if (ghost) { ghost.position.set(laneXw(lane), 0.4, -(cellX(row) + 0.4)); const o = ghost.userData.oyaji; if (o && o.userData.man) poseMan(o, 'ready', 0) }
+    if (ghost) { const top = curLayout.filter(q => q.row === row && q.lane === lane); ghost.position.set(laneXw(lane), stackY(curLayout, { row, lane, lvl: top.length }), -(cellX(row) + 0.4)); const o = ghost.userData.oyaji; if (o && o.userData.man) poseMan(o, 'ready', 0) }
   }
   function setSelected(p) { selRing.visible = !!p; if (p) selRing.position.set(laneXw(p.lane), 0.47, -(cellX(p.row) + TRACK.cell / 2)) }
 
@@ -73,14 +79,18 @@ export function createView(canvas, o = {}) {
   const ed = { focus: 0, zoom: 1, off: 0.1, ch: 40, cb: 0, ca: 30 }
   function edCam() {
     const z = ed.zoom, F = ed.focus
-    camera.position.set(1.2 * z, ed.ch * z, -F + ed.cb * z); camera.lookAt(0, 0, -F - ed.ca * z); camera.fov = 50
+    // 線路の先から列車の方を見る（列車の顔が見える向き）。見える範囲は前と同じ所が真ん中
+    const Lz = -F - ed.ca * z
+    camera.position.set(-1.2 * z, ed.ch * z, Lz - ed.ca * z - ed.cb * z); camera.lookAt(0, 0, Lz); camera.fov = 50
     const w = canvas.clientWidth, h = canvas.clientHeight; camera.setViewOffset(w, h, 0, h * ed.off, w, h); camera.updateProjectionMatrix()
-    L.sun.target.position.set(0, 0, -F - 30); L.sun.position.set(30, 60, -F - 10)
+    L.sun.target.position.set(0, 0, -F - 30); L.sun.position.set(30, 60, -F - 50)
   }
   const ray = new THREE.Raycaster(), ndc = new THREE.Vector2(), plane = new THREE.Plane(new THREE.Vector3(0, 1, 0), -0.4), hit = new THREE.Vector3()
   function pick(cx, cy) {
     const r = canvas.getBoundingClientRect(); ndc.set((cx - r.left) / r.width * 2 - 1, -(cy - r.top) / r.height * 2 + 1)
-    ray.setFromCamera(ndc, camera); if (!ray.ray.intersectPlane(plane, hit)) return null
+    ray.setFromCamera(ndc, camera)
+    if (mode === 'edit') { const hs = ray.intersectObjects(meshes, true); for (const h of hs) { let o = h.object; while (o && !o.userData.lp) o = o.parent; if (o && o.userData.lp && o.visible) { const lp = o.userData.lp; return { row: lp.row, lane: lp.lane, sx: cellX(lp.row), idx: curLayout.indexOf(lp) } } } }
+    if (!ray.ray.intersectPlane(plane, hit)) return null
     const sx = -hit.z, lane = Math.round(hit.x / LW) + 1, row = Math.floor((sx - TRACK.placeMin) / TRACK.cell)
     if (Math.abs(hit.x - laneXw(lane)) > LW * 0.62 || lane < 0 || lane >= TRACK.lanes) return { row: -1, lane: -1, sx }
     return { row, lane, sx }
@@ -112,7 +122,10 @@ export function createView(canvas, o = {}) {
       const it = sim && sim.items[i]; if (it && it.state !== 'idle') continue
       // 遠い人は間引く（近い 70m は毎回、それより遠いと 6 回に 1 回）
       if (!all && Math.abs(meshes[i].position.z - cz) > 70 && (idleN + i) % 6) continue
-      poseMan(o, 'ready', t)
+      // 列車が近づいたら、腰を落として両手を前に出し、止める気で待ち構える
+      const near = it && sim ? it.x - sim.X : 99
+      if (near < 40) { o.rotation.y = 0; poseMan(o, 'push', t, { pitch: -0.45 + Math.max(0, near / 40) * 0.25 }) }
+      else poseMan(o, 'ready', t)
     }
   }
   async function loadPhysics() {
@@ -219,21 +232,25 @@ export function createView(canvas, o = {}) {
     }
   }
   const tmpV = new THREE.Vector3()
+  // 積んだ物の高さ: 下の物が外れたら落ちる
+  function liveY(it) { let y = 0.4; for (const o of sim.items) if (o !== it && o.row === it.row && o.lane === it.lane && o.lvl < it.lvl && o.state !== 'spent') y += itemH(o.type) * 0.96; return y }
   function updateItems(dt) {
     const pile = [0, 0, 0]
     for (const it of sim.items) {
       const m = meshes[it.id]; if (!m || it.state === 'spent' && m.parent !== itemsG) continue
       const d = it.def, lx = laneXw(it.lane)
       if (it.state === 'spent') continue
+      if (it.lvl > 0) { const ty = liveY(it); m.userData.vy = (m.userData.vy || 0) - 9.8 * dt; m.position.y = Math.max(ty, m.position.y + m.userData.vy * dt); if (m.position.y <= ty) m.userData.vy = 0 }
+      const yy = m.position.y
       if (it.kind === 'crush' || (it.type === 'fan' && it.c > 0)) {
-        if (it.state === 'plow') { const th = Math.max(0.35, d.len - d.stroke) * 0.6; m.position.set(lx, 0.4, -(it.pos + pile[it.lane])); pile[it.lane] += th; m.scale.z = Math.max(0.25, th / d.len); if (Math.random() < 0.4) fx.burst(tmpV.set(lx, 0.5, -it.pos - 0.3), { count: 1, color: 0xcfc7b8, speed: 1.5, size: 0.5, life: 0.7, gravity: -0.5 }) }
+        if (it.state === 'plow') { const th = Math.max(0.35, d.len - d.stroke) * 0.6; m.position.set(lx, yy, -(it.pos + pile[it.lane])); if (!it.lvl) pile[it.lane] += th; m.scale.z = Math.max(0.25, th / d.len); if (Math.random() < 0.4) fx.burst(tmpV.set(lx, 0.5, -it.pos - 0.3), { count: 1, color: 0xcfc7b8, speed: 1.5, size: 0.5, life: 0.7, gravity: -0.5 }) }
         else if (it.c > 0) { m.position.z = -(it.x + it.c); m.scale.z = Math.max(0.2, 1 - it.c / (d.len + 0.4)) }
       } else if (it.kind === 'spring') {
         const k = Math.max(0.12, 1 - it.c / 3.9); if (m.userData.coil) { m.userData.coil.scale.z = 3.7 * k; m.userData.coil.position.z = -0.2 - (3.7 - 3.7 * k) } if (m.userData.plate) m.userData.plate.position.z = -0.12 - it.c
       } else if (it.kind === 'person' && it.state === 'active') {
-        m.position.set(lx + Math.sin(it.id * 3.1) * 0.25, 0.4, -(it.pos + 0.25 + pile[it.lane])); pile[it.lane] += 0.45
-        const o = m.userData.oyaji; if (o && o.userData.man) { o.rotation.y = 0; m.position.z -= 0.5; poseMan(o, 'push', sim.t) } else if (o) { o.userData.body.rotation.x = -0.45 + Math.sin(sim.t * 30 + it.id) * 0.05; o.userData.body.position.y = Math.sin(sim.t * 40 + it.id) * 0.02 }
-        if (Math.random() < 0.8) fx.burst(tmpV.set(m.position.x, 0.5, m.position.z - 0.2), { count: 2, color: 0xd9d4cc, speed: 2, size: 0.45, life: 0.9, gravity: -0.6, up: 0.5 })
+        m.position.set(lx + Math.sin(it.id * 3.1) * 0.25, yy, -(it.pos + 0.25 + pile[it.lane])); if (!it.lvl) pile[it.lane] += 0.45
+        const o = m.userData.oyaji; if (o && o.userData.man) { o.rotation.y = 0; m.position.z -= 0.5; poseMan(o, 'push', sim.t, { pitch: 0.12 + Math.sin(sim.t * 23 + it.id) * 0.05 - Math.min(0.5, it.t * 0.4) }) } else if (o) { o.userData.body.rotation.x = -0.45 + Math.sin(sim.t * 30 + it.id) * 0.05; o.userData.body.position.y = Math.sin(sim.t * 40 + it.id) * 0.02 }
+        if (Math.random() < 0.9) fx.burst(tmpV.set(m.position.x, yy + 0.1, m.position.z - 0.6), { count: 3, color: 0xcfc2ae, speed: 2.4, size: 0.5, life: 0.9, gravity: -0.6, up: 0.5 }); if (!it.lvl && Math.random() < 0.35) fx.burst(tmpV.set(m.position.x, 0.45, m.position.z - 0.7), { count: 2, color: 0xffc860, speed: 5, size: 0.07, life: 0.25, gravity: 9 })
       } else if (it.type === 'fan') { if (m.userData.blades) m.userData.blades.rotation.z += dt * 30; if (it.state === 'active' && Math.random() < 0.5) fx.burst(tmpV.set(lx + (Math.random() - 0.5) * 2, 1.4, m.position.z + 2), { count: 1, color: 0xffffff, speed: 0.1, size: 0.18, life: 0.6, gravity: 0, dir: [0, 0, 14] }) }
       else if (it.type === 'magnet' && it.state === 'active') { if (Math.random() < 0.7) fx.burst(tmpV.set(lx, 0.7, m.position.z - 0.5), { count: 3, color: 0x6ac8ff, speed: 3, size: 0.12, life: 0.3, gravity: 0 }) }
       else if (it.type === 'glue' && it.state === 'active') { if (Math.random() < 0.6) fx.burst(tmpV.set(lx, 0.5, -sim.X + 0.5), { count: 2, color: 0x9be03a, speed: 1.5, size: 0.22, life: 0.6, gravity: 3, up: 0.8 }) }
@@ -267,10 +284,10 @@ export function createView(canvas, o = {}) {
     const fz = -(sim ? sim.X : 0), V = sim ? Math.abs(sim.V) : 0
     let p, l
     switch (camMode) {
-      case 0: p = [6.5, 9, fz + 11], l = [0, 0.6, fz - 20]; break
+      case 0: p = [-6.5, 8.5, fz - 22], l = [0.3, 1.4, fz + 3]; break
       case 1: p = [8.4, 3, fz + 3], l = [0, 1.1, fz - 5]; break
       case 2: p = [22, 36, fz + 34], l = [0, 0, fz - 18]; break
-      case 3: p = [4.5, 2.6, fz - 26], l = [0, 2, fz + 6]; break
+      case 3: p = [6.5, 9, fz + 11], l = [0, 0.6, fz - 20]; break
       default: p = [0.45, 3.1, fz - 0.35], l = [0.3, 2.4, fz - 30]
     }
     if (camFix) { p = [camFix.p[0], camFix.p[1], fz + camFix.p[2]]; l = [camFix.l[0], camFix.l[1], fz + camFix.l[2]] }
@@ -280,7 +297,7 @@ export function createView(canvas, o = {}) {
     const sh = shake * 0.35; shake *= Math.exp(-dt * 5)
     camera.position.copy(camPos).add(tmpV.set((Math.random() - 0.5) * sh, (Math.random() - 0.5) * sh, 0)); camera.lookAt(camLook)
     camera.fov = camMode === 4 ? 70 : 52 + Math.min(10, V * 0.18); camera.updateProjectionMatrix()
-    L.sun.target.position.set(0, 0, fz - 15); L.sun.position.set(30, 60, fz + 15)
+    L.sun.target.position.set(0, 0, fz - 8); L.sun.position.set(30, 60, fz - 25)
   }
   function snapCam() { if (!sim) return; const s = camMode; runCam(1); camPos.copy(camera.position); for (let i = 0; i < 30; i++) runCam(1) }
 

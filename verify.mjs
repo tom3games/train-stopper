@@ -20,7 +20,7 @@ const expect = (c, m) => { if (!c) throw new Error(m) }
 const rep = L => report(runAll(L), L)
 await t('何も置かないと失敗する', () => { const r = rep([]); expect(!r.ok && r.why === 'overrun', r.why); return { why: r.why, v: Math.round(r.vLeft * 3.6) } })
 await t('予算を超えて置けない', () => { const L = []; for (let i = 0; i < 10; i++) L.push({ type: 'mattress', row: i, lane: 0 }); expect(layoutCost(L) === 100, 'cost'); return canPlace(L, 'oyaji', 20, 1) === 'budget' })
-await t('同じマスに重ねて置けない', () => canPlace([{ type: 'tire', row: 3, lane: 1 }], 'oyaji', 3, 1) === 'taken')
+await t('積めるのは3段まで・バネの上には積めない', () => { const L = [{ type: 'tire', row: 3, lane: 1, lvl: 0 }]; expect(canPlace(L, 'oyaji', 3, 1) === null, 'oyaji on tire'); L.push({ type: 'tire', row: 3, lane: 1, lvl: 1 }, { type: 'tire', row: 3, lane: 1, lvl: 2 }); expect(canPlace(L, 'tire', 3, 1) === 'taken', 'max3'); return canPlace([{ type: 'spring', row: 4, lane: 0 }], 'tire', 4, 0) === 'taken' && canPlace([{ type: 'oyaji', row: 5, lane: 0 }], 'tire', 5, 0) === 'taken' })
 await t('パラシュートは2つ・ロケットは1つまで', () => canPlace([{ type: 'chute', row: 0, lane: 0 }, { type: 'chute', row: 1, lane: 0 }], 'chute', 5, 0) === 'max' && canPlace([{ type: 'rocket', row: 0, lane: 0 }], 'rocket', 5, 0) === 'max')
 await t('置ける範囲は 20〜290m の3列', () => canPlace([], 'tire', -1, 0) === 'range' && canPlace([], 'tire', ROWS, 0) === 'range' && canPlace([], 'tire', 0, 3) === 'range' && canPlace([], 'tire', ROWS - 1, 2) === null)
 await t('同じ配置は毎回同じ結果', () => { for (const k of ['mattress10', 'oyaji_conc', 'chute2_matt6', 'rubber_chain']) { const a = rep(PLANS[k]), b = rep(PLANS[k]); expect(a.stop === b.stop && a.dmg === b.dmg && a.t === b.t, k) } return true })
@@ -110,9 +110,20 @@ await t('本物のタップで道具を選んで線路のマスに置ける（3�
   }
   expect(placed.every(Boolean), JSON.stringify(placed)); return await p.evaluate(() => window.ts.cost())
 })
+await t('本物のタップで同じマスに3段まで積める（4段目は積めない）', async () => {
+  await p.evaluate(() => window.ts.focus(0)); await p.waitForTimeout(150)
+  await p.tap('.card[data-t="tire"]'); await p.waitForTimeout(100)
+  const n = () => p.evaluate(() => window.ts.layout.filter(q => q.row === 3 && q.lane === 2).map(q => q.lvl).join(','))
+  for (let k = 0; k < 4; k++) { const c = await p.evaluate(() => window.ts.cellXY(3, 2)); expect(c.vis, 'off'); await p.touchscreen.tap(c.x, c.y); await p.waitForTimeout(120) }
+  const got = await n()
+  await p.tap('.card[data-t="tire"]'); await p.waitForTimeout(80)
+  for (let k = 0; k < 3; k++) { const i = await p.evaluate(() => window.ts.layout.findIndex(q => q.row === 3 && q.lane === 2)); if (i >= 0) await p.evaluate(i => window.ts.removeAt(i), i) }
+  expect(got === '0,1,2', 'got ' + got)
+  return got
+})
 await t('置いた物をタップで選んで撤去すると予算が全額戻る', async () => {
   const before = await p.evaluate(() => window.ts.left())
-  await p.tap('.card[data-t="mattress"]'); await p.waitForTimeout(60)
+  await p.evaluate(() => window.ts.selType(null)); await p.waitForTimeout(60)
   const c = await p.evaluate(() => window.ts.cellXY(2, 1)); await p.touchscreen.tap(c.x, c.y); await p.waitForTimeout(80)
   expect(await p.evaluate(() => window.ts.selIdx) >= 0, 'not selected')
   await p.tap('#tDel'); await p.waitForTimeout(80)

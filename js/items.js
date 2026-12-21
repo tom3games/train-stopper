@@ -9,7 +9,7 @@ export const ITEMS = {
   concrete: { cost: 8,  kind: 'crush', cat: 'hard', len: 1.2, Fy0: 2.40e6, Fy1: 2.40e6, stroke: 0.4, Fp: 220e3, cap: 13, hard: 0.85, eject: 'shatter' },
   spring:   { cost: 12, kind: 'spring', cat: 'hard', len: 4.2, k: 0.203e6, stroke: 3.8, back: 0.72, hard: 0.22, eject: 'launch' },
   chute:    { cost: 18, kind: 'chute', cat: 'mount', len: 1, cd: 40, open: 0.7, max: 2 },
-  oyaji:    { cost: 2,  kind: 'person', cat: 'people', len: 0.8, F: 40e3, cap: 1.2, tmax: 2.5, hard: 0.02 },
+  oyaji:    { cost: 2,  kind: 'person', cat: 'people', len: 0.8, F: 40e3, cap: 1.2, tmin: 0.9, tmax: 2.5, hard: 0.02 },
   car:      { cost: 14, kind: 'crush', cat: 'hard', len: 4.2, Fy0: 0.60e6, Fy1: 1.00e6, stroke: 2.0, Fp: 120e3, cap: 12, hard: 0.32, eject: 'tumble' },
   tank:     { cost: 9,  kind: 'crush', cat: 'soft', len: 2.0, Fy0: 1.00e6, Fy1: 1.00e6, stroke: 1.2, Fp: 100e3, cap: 9, hard: 0.10, eject: 'burst', burstAt: 'crush' },
   balloon:  { cost: 6,  kind: 'crush', cat: 'soft', len: 2.6, Fy0: 0.20e6, Fy1: 1.00e6, stroke: 2.4, hard: 0.02, eject: 'pop' },

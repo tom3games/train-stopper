@@ -3,7 +3,7 @@
 // 外から別に速さを削る処理は無い（二重に引かない）。1回の step は 1/60 秒で、中を 10 回に刻む。倍速は step を呼ぶ回数だけで変える
 import { ITEMS } from './items.js'
 
-export const RULES_VERSION = 2
+export const RULES_VERSION = 3
 export const TRACK = { end: 300, placeMin: 20, placeMax: 290, cell: 5, lanes: 3, laneW: 1.6, v0: 150 / 3.6, budget: 100, timeLimit: 45 }
 export const CAR = { n: 3, m: 10000, len: 20, gap: 0.6 }
 const M = CAR.n * CAR.m, G = 9.8
@@ -18,23 +18,45 @@ export const ROWS = Math.round((TRACK.placeMax - TRACK.placeMin) / TRACK.cell) +
 
 export function layoutCost(layout) { return layout.reduce((s, p) => s + ITEMS[p.type].cost, 0) }
 
-// 置けるか（理由つき）。layout は {type,row,lane} の配列
+// 積める（同じマスに重ねられる）のは、つぶれる物とおっさん。下になれるのはつぶれる物だけ。3段まで
+export const STACK_MAX = 3
+const stackable = t => ITEMS[t].kind === 'crush' || ITEMS[t].kind === 'person'
+export const stackAt = (layout, row, lane, ignoreIdx = -1) => layout.filter((p, i) => i !== ignoreIdx && p.row === row && p.lane === lane).sort((a, b) => (a.lvl || 0) - (b.lvl || 0))
+// マスごとに段を 0,1,2… に詰め直す（下の物を撤去・移動したら上が落ちる）。つぶれる物を下に寄せる
+export function normalize(layout) {
+  const cells = new Map()
+  for (const p of layout) { const k = p.row + ':' + p.lane; if (!cells.has(k)) cells.set(k, []); cells.get(k).push(p) }
+  for (const arr of cells.values()) {
+    arr.sort((a, b) => ((ITEMS[a.type].kind === 'crush' ? 0 : 1) - (ITEMS[b.type].kind === 'crush' ? 0 : 1)) || ((a.lvl || 0) - (b.lvl || 0)))
+    arr.forEach((p, i) => { p.lvl = i })
+  }
+  return layout
+}
+
+// 置けるか（理由つき）。layout は {type,row,lane,lvl} の配列。置くのはそのマスの一番上
 export function canPlace(layout, type, row, lane, ignoreIdx = -1) {
   const def = ITEMS[type]
   if (row < 0 || row >= ROWS || lane < 0 || lane >= TRACK.lanes) return 'range'
-  if (layout.some((p, i) => i !== ignoreIdx && p.row === row && p.lane === lane)) return 'taken'
+  const st = stackAt(layout, row, lane, ignoreIdx)
+  if (st.length) {
+    if (!stackable(type) || st.length >= STACK_MAX) return 'taken'
+    const top = st[st.length - 1]
+    if (ITEMS[top.type].kind !== 'crush') return 'taken'
+  }
   const cost = layoutCost(layout.filter((_, i) => i !== ignoreIdx)) + def.cost
   if (cost > TRACK.budget) return 'budget'
   if (def.max && layout.filter((p, i) => i !== ignoreIdx && p.type === type).length >= def.max) return 'max'
   return null
 }
+export const nextLvl = (layout, row, lane, ignoreIdx = -1) => stackAt(layout, row, lane, ignoreIdx).length
 
 export function createSim(layout) {
   const cars = []
   for (let i = 0; i < CAR.n; i++) cars.push({ x: -i * (CAR.len + CAR.gap), v: TRACK.v0, f: 0 })
   const items = layout.map((p, id) => {
     const d = ITEMS[p.type]
-    return { id, type: p.type, kind: d.kind, def: d, lane: p.lane, row: p.row, x: cellX(p.row) + 0.4, state: 'idle', c: 0, E: 0, t: 0, F: 0, pos: cellX(p.row) + 0.4, slack: d.slack || 0, plast: 0 }
+    const lvl = p.lvl || 0
+    return { id, type: p.type, kind: d.kind, def: d, lane: p.lane, row: p.row, lvl, mul: Math.pow(0.85, lvl), x: cellX(p.row) + 0.4, state: 'idle', c: 0, E: 0, t: 0, F: 0, pos: cellX(p.row) + 0.4, slack: d.slack || 0, plast: 0 }
   })
   const S = {
     t: 0, cars, items, dmg: 0, events: [], done: null, hold: 0, xmax: 0, vmax: TRACK.v0, laneF: [0, 0, 0], decel: 0, lastV: TRACK.v0, steps: 0,
@@ -55,7 +77,9 @@ export function createSim(layout) {
     for (const c of cars) c.f = 0
     S.laneF[0] = S.laneF[1] = S.laneF[2] = 0
     const front = [X, X, X]
-    for (const it of S.items) if (it.state === 'plow' && it.lane >= 0) front[it.lane] += Math.max(0.3, it.def.len - it.def.stroke) * 0.6
+    const thick = new Map()
+    for (const it of S.items) if (it.state === 'plow' && it.lane >= 0) { const k = it.lane * 1000 + it.row, th = Math.max(0.3, it.def.len - it.def.stroke) * 0.6; thick.set(k, Math.max(thick.get(k) || 0, th)) }
+    for (const [k, th] of thick) front[Math.floor(k / 1000)] += th
     S.front = front
     for (const it of S.items) {
       if (it.state === 'spent') continue
@@ -65,12 +89,12 @@ export function createSim(layout) {
         const Xl = front[it.lane]
         if (it.state === 'plow') {
           // 押されて一緒に滑る（床をこすって吸収）。吸収しきったら外れる
-          F = d.Fp * push; absorb(it, F * Math.max(0, v) * H); it.pos = Xl
+          F = d.Fp * push * it.mul; absorb(it, F * Math.max(0, v) * H); it.pos = Xl
           if (it.E >= it.cap) { F = 0; eject(it, d.eject) }
         } else if (Xl > it.x + it.c) {
-          if (it.state === 'idle') { it.state = 'active'; const f = clamp(v / TRACK.v0, 0, 1); it.cap = d.cap * U * (1.15 + ((d.fast ?? 1) - 1.15) * f); ev('hit', it) }
+          if (it.state === 'idle') { it.state = 'active'; const f = clamp(v / TRACK.v0, 0, 1); it.cap = d.cap * U * (1.15 + ((d.fast ?? 1) - 1.15) * f) * it.mul; ev('hit', it) }
           const nc = Xl - it.x
-          const Fy = (d.Fy0 + (d.Fy1 - d.Fy0) * clamp(nc / d.stroke, 0, 1)) * push
+          const Fy = (d.Fy0 + (d.Fy1 - d.Fy0) * clamp(nc / d.stroke, 0, 1)) * push * it.mul
           absorb(it, Fy * Math.max(0, nc - it.c)); it.c = nc; F = Fy
           if (it.c >= d.stroke) {
             if (d.Fp && it.E < it.cap) { it.state = 'plow'; it.pos = Xl; ev(d.burstAt === 'crush' ? 'burst' : 'plow', it) }
@@ -91,9 +115,10 @@ export function createSim(layout) {
         if (it.state === 'idle' && front[it.lane] >= it.x) { it.state = 'active'; it.t = 0; ev('hit', it) }
         if (it.state === 'active') {
           it.t += H; it.pos = front[it.lane]
-          F = d.F * clamp(it.t / 0.15, 0, 1) * push
+          // 踏ん張る: 吸える量は同じで、速いほど力を抑えて最低 tmin 秒は粘る（すぐ飛ばされない）
+          F = Math.min(d.F, d.cap * U / (Math.max(1, v) * d.tmin)) * clamp(it.t / 0.15, 0, 1) * push * it.mul
           absorb(it, F * Math.max(0, v) * H)
-          if (it.E >= d.cap * U || it.t >= d.tmax) { F = 0; eject(it, 'net') }
+          if (it.E >= d.cap * U * it.mul || it.t >= d.tmax) { F = 0; eject(it, 'net') }
         }
       } else if (it.kind === 'field') {
         if (d.field === 'glue' && X >= it.x && X <= it.x + d.range) { if (it.state === 'idle') { it.state = 'active'; ev('hit', it) } F = d.c * v; absorb(it, F * v * H) }

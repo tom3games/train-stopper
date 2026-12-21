@@ -1,7 +1,7 @@
 // 画面の流れ（タイトル→遊び方→編集→実験→結果→編集…）と操作
 window.__jsUp = true
 import { createView } from './view.js'
-import { createSim, runAll, report, canPlace, layoutCost, TRACK, ROWS, RULES_VERSION } from './sim.js'
+import { createSim, runAll, report, canPlace, layoutCost, TRACK, ROWS, RULES_VERSION, normalize, nextLvl } from './sim.js'
 import { ITEMS, ORDER, CATS } from './items.js'
 import { TXT } from './i18n.js'
 
@@ -65,23 +65,24 @@ setLoad(0.7)
 
 // ───── 編集の状態
 let layout = (LS.get('layout', null) || { v: RULES_VERSION, items: [] }).items.filter(p => ITEMS[p.type] && p.row >= 0 && p.row < ROWS)
+normalize(layout)
 let hist = [], fut = [], selType = null, selIdx = -1, cat = 'all', msg = null
 const snap = () => JSON.stringify(layout)
 function commit(prev) { hist.push(prev); if (hist.length > 80) hist.shift(); fut = []; LS.set('layout', { v: RULES_VERSION, items: layout }); refresh() }
 function place(type, row, lane) {
   const why = canPlace(layout, type, row, lane)
   if (why) { say(T.why[why], true); Snd.play('err', { vol: 0.5 }); return false }
-  const prev = snap(); layout.push({ type, row, lane, rot: 0 }); selIdx = -1; commit(prev); Snd.play('drop', { vol: 0.7 }); view.setLayout(layout); return true
+  const prev = snap(); layout.push({ type, row, lane, rot: 0, lvl: nextLvl(layout, row, lane) }); selIdx = -1; commit(prev); Snd.play('drop', { vol: 0.7 }); view.setLayout(layout); return true
 }
 function moveTo(idx, row, lane) {
   const p = layout[idx]; if (!p) return false
   const why = canPlace(layout, p.type, row, lane, idx)
   if (why) { say(T.why[why], true); Snd.play('err', { vol: 0.5 }); return false }
-  const prev = snap(); p.row = row; p.lane = lane; commit(prev); view.setLayout(layout); Snd.play('drop', { vol: 0.6 }); return true
+  const prev = snap(); const lv = nextLvl(layout, row, lane, idx); p.row = row; p.lane = lane; p.lvl = lv + 0.5; normalize(layout); commit(prev); view.setLayout(layout); Snd.play('drop', { vol: 0.6 }); return true
 }
-function removeAt(idx) { if (idx < 0) return; const prev = snap(); layout.splice(idx, 1); selIdx = -1; commit(prev); view.setLayout(layout) }
+function removeAt(idx) { if (idx < 0) return; const prev = snap(); layout.splice(idx, 1); normalize(layout); selIdx = -1; commit(prev); view.setLayout(layout) }
 function say(t, bad) { msg = { t, bad }; renderMsg(); clearTimeout(say.tm); say.tm = setTimeout(() => { msg = null; renderMsg() }, 1800) }
-const idxAt = (row, lane) => layout.findIndex(p => p.row === row && p.lane === lane)
+const idxAt = (row, lane, at) => { let best = -1; layout.forEach((p, i) => { if (p.row === row && p.lane === lane && (at == null ? (best < 0 || (p.lvl || 0) > (layout[best].lvl || 0)) : (p.lvl || 0) === at)) best = i }); return best }
 
 function renderMsg() {
   const el = $('eMsg')
@@ -224,17 +225,17 @@ const ptrs = new Map(); let drag = null
 canvas.addEventListener('pointerdown', e => {
   if (cur !== 'vEdit') return
   canvas.setPointerCapture(e.pointerId); ptrs.set(e.pointerId, { x: e.clientX, y: e.clientY, x0: e.clientX, y0: e.clientY })
-  if (ptrs.size === 1) { const c = view.pick(e.clientX, e.clientY); const i = c ? idxAt(c.row, c.lane) : -1; drag = { moved: false, item: i >= 0 && i === selIdx ? i : -1, focus: view.ed.focus } }
+  if (ptrs.size === 1) { const c = view.pick(e.clientX, e.clientY); const i = c ? (c.idx != null ? c.idx : idxAt(c.row, c.lane)) : -1; drag = { moved: false, item: i >= 0 && i === selIdx ? i : -1, focus: view.ed.focus } }
   else { const [a, b] = [...ptrs.values()]; drag = { pinch: Math.hypot(a.x - b.x, a.y - b.y), zoom: view.ed.zoom, my: (a.y + b.y) / 2, focus: view.ed.focus, moved: true } }
 })
 canvas.addEventListener('pointermove', e => {
   const p = ptrs.get(e.pointerId); if (!p || !drag) return
   p.x = e.clientX; p.y = e.clientY
-  if (drag.pinch) { const [a, b] = [...ptrs.values()]; if (!b) return; const d = Math.hypot(a.x - b.x, a.y - b.y); view.ed.zoom = Math.min(2.2, Math.max(0.55, drag.zoom * drag.pinch / Math.max(20, d))); view.ed.focus = clampF(drag.focus + ((a.y + b.y) / 2 - drag.my) * 0.12 * view.ed.zoom); return }
+  if (drag.pinch) { const [a, b] = [...ptrs.values()]; if (!b) return; const d = Math.hypot(a.x - b.x, a.y - b.y); view.ed.zoom = Math.min(2.2, Math.max(0.55, drag.zoom * drag.pinch / Math.max(20, d))); view.ed.focus = clampF(drag.focus - ((a.y + b.y) / 2 - drag.my) * 0.12 * view.ed.zoom); return }
   if (Math.hypot(p.x - p.x0, p.y - p.y0) > 9) drag.moved = true
   if (!drag.moved) return
   if (drag.item >= 0) { const c = view.pick(p.x, p.y); if (c && c.row >= 0) view.setGhost(layout[drag.item].type, c.row, c.lane, !canPlace(layout, layout[drag.item].type, c.row, c.lane, drag.item)); return }
-  view.ed.focus = clampF(drag.focus + (p.y - p.y0) * 0.11 * view.ed.zoom)
+  view.ed.focus = clampF(drag.focus - (p.y - p.y0) * 0.11 * view.ed.zoom)
 })
 const clampF = f => Math.max(-15, Math.min(TRACK.end - 40, f))
 function endPtr(e) {
@@ -246,10 +247,11 @@ function endPtr(e) {
   tapAt(p.x, p.y)
 }
 canvas.addEventListener('pointerup', endPtr); canvas.addEventListener('pointercancel', endPtr)
-canvas.addEventListener('wheel', e => { if (cur !== 'vEdit') return; if (e.ctrlKey) view.ed.zoom = Math.min(2.2, Math.max(0.55, view.ed.zoom * (1 + e.deltaY * 0.01))); else view.ed.focus = clampF(view.ed.focus + e.deltaY * 0.05) }, { passive: true })
+canvas.addEventListener('wheel', e => { if (cur !== 'vEdit') return; if (e.ctrlKey) view.ed.zoom = Math.min(2.2, Math.max(0.55, view.ed.zoom * (1 + e.deltaY * 0.01))); else view.ed.focus = clampF(view.ed.focus - e.deltaY * 0.05) }, { passive: true })
 function tapAt(x, y) {
   const c = view.pick(x, y); if (!c || c.row < 0) { selIdx = -1; refresh(); return }
-  const i = idxAt(c.row, c.lane)
+  const i = c.idx != null ? c.idx : idxAt(c.row, c.lane)
+  if (i >= 0 && selType && selIdx < 0 && !canPlace(layout, selType, c.row, c.lane)) { place(selType, c.row, c.lane); view.setGhost(selType, c.row, c.lane, !canPlace(layout, selType, c.row, c.lane)); return }
   if (i >= 0) { selIdx = i === selIdx ? -1 : i; selType = null; view.setGhost(null); Snd.play('select', { vol: 0.6 }); refresh(); return }
   if (selIdx >= 0) { selIdx = -1; refresh(); return }
   if (selType) { place(selType, c.row, c.lane); view.setGhost(selType, c.row, c.lane, !canPlace(layout, selType, c.row, c.lane)) }
@@ -259,13 +261,13 @@ function tapAt(x, y) {
 // ───── ボタン
 $('tray').addEventListener('click', e => { const b = e.target.closest('.card'); if (!b) return; const t = b.dataset.t; selType = selType === t ? null : t; selIdx = -1; view.setGhost(selType, null); Snd.play('select', { vol: 0.6 }); refresh() })
 $('cats').addEventListener('click', e => { const b = e.target.closest('button'); if (!b) return; cat = b.dataset.c; renderTray() })
-$('tUndo').onclick = () => { if (!hist.length) return; fut.push(snap()); layout = JSON.parse(hist.pop()); selIdx = -1; LS.set('layout', { v: RULES_VERSION, items: layout }); view.setLayout(layout); refresh() }
-$('tRedo').onclick = () => { if (!fut.length) return; hist.push(snap()); layout = JSON.parse(fut.pop()); selIdx = -1; LS.set('layout', { v: RULES_VERSION, items: layout }); view.setLayout(layout); refresh() }
+$('tUndo').onclick = () => { if (!hist.length) return; fut.push(snap()); layout = normalize(JSON.parse(hist.pop())); selIdx = -1; LS.set('layout', { v: RULES_VERSION, items: layout }); view.setLayout(layout); refresh() }
+$('tRedo').onclick = () => { if (!fut.length) return; hist.push(snap()); layout = normalize(JSON.parse(fut.pop())); selIdx = -1; LS.set('layout', { v: RULES_VERSION, items: layout }); view.setLayout(layout); refresh() }
 $('tRot').onclick = () => { if (selIdx < 0) return; const prev = snap(); layout[selIdx].rot = ((layout[selIdx].rot || 0) + 1) % 4; commit(prev); view.setLayout(layout) }
 $('tDel').onclick = () => removeAt(selIdx)
 $('tDup').onclick = () => {
   if (selIdx < 0) return; const p = layout[selIdx]
-  for (let r = p.row; r < ROWS; r++) for (const ln of [p.lane, 0, 1, 2]) { const why = canPlace(layout, p.type, r, ln); if (!why) { const prev = snap(); layout.push({ type: p.type, row: r, lane: ln, rot: p.rot || 0 }); selIdx = layout.length - 1; commit(prev); view.setLayout(layout); Snd.play('drop'); return } if (why === 'budget' || why === 'max') { say(T.why[why], true); return } }
+  for (let r = p.row; r < ROWS; r++) for (const ln of [p.lane, 0, 1, 2]) { const why = canPlace(layout, p.type, r, ln); if (!why) { const prev = snap(); layout.push({ type: p.type, row: r, lane: ln, rot: p.rot || 0, lvl: nextLvl(layout, r, ln) }); selIdx = layout.length - 1; commit(prev); view.setLayout(layout); Snd.play('drop'); return } if (why === 'budget' || why === 'max') { say(T.why[why], true); return } }
 }
 $('tClear').onclick = () => openSheet(`<h4>${T.clearQ}</h4><div class="row2"><button id="sNo" style="background:#fff">${T.no}</button><button id="sYes" style="background:#d0342a;color:#fff">${T.yes}</button></div>`, { sNo: closeSheet, sYes: () => { const prev = snap(); layout = []; selIdx = -1; commit(prev); view.setLayout(layout); closeSheet() } })
 $('tSlots').onclick = () => {
@@ -275,7 +277,7 @@ $('tSlots').onclick = () => {
   $('sheetIn').onclick = e => {
     const b = e.target.closest('button'); if (!b) return
     if (b.dataset.s != null) { slots[+b.dataset.s] = { v: RULES_VERSION, items: JSON.parse(snap()), at: Date.now() }; LS.set('slots', slots); closeSheet(); toast(T.saved) }
-    if (b.dataset.l != null && slots[+b.dataset.l]) { const prev = snap(); layout = slots[+b.dataset.l].items.filter(p => ITEMS[p.type]); selIdx = -1; commit(prev); view.setLayout(layout); closeSheet(); toast(T.loaded) }
+    if (b.dataset.l != null && slots[+b.dataset.l]) { const prev = snap(); layout = normalize(slots[+b.dataset.l].items.filter(p => ITEMS[p.type]).map(p => ({ ...p }))); selIdx = -1; commit(prev); view.setLayout(layout); closeSheet(); toast(T.loaded) }
   }
 }
 function openSheet(html, handlers) { $('sheetIn').innerHTML = html; $('sheet').hidden = false; $('sheetIn').onclick = null; for (const k in handlers) $(k).onclick = handlers[k] }
